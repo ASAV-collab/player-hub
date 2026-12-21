@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var H = null;
   var esc = function (s) { return H.esc(s); };
-  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0, error: "", setupSeq: 0, presence: {}, presUnsub: {} };
+  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0, error: "", setupSeq: 0, presence: {}, presUnsub: {}, presDenied: false, presReadDenied: {} };
 
   function fb() { return window.PlayerHubSync && window.PlayerHubSync.fb ? window.PlayerHubSync.fb() : { db: null, user: null }; }
   function db() { return fb().db; }
@@ -61,7 +61,12 @@
   function beat() {
     if (!F.user || !F.profile || document.hidden) return;
     lastBeat = Date.now();
-    presRef(me()).set({ chips: Math.max(0, Math.floor(Number(H.getChips()) || 0)), lastSeen: lastBeat }).catch(function (e) { console.warn("Player Hub presence update failed:", e && e.code ? e.code : e); });
+    presRef(me()).set({ chips: Math.max(0, Math.floor(Number(H.getChips()) || 0)), lastSeen: lastBeat })
+      .then(function () { if (F.presDenied) { F.presDenied = false; render(); } })
+      .catch(function (e) {
+        console.warn("Player Hub presence update failed:", e && e.code ? e.code : e);
+        if (e && e.code === "permission-denied" && !F.presDenied) { F.presDenied = true; render(); }
+      });
   }
   function startPresence() {
     stopPresence();
@@ -76,7 +81,8 @@
     Object.keys(F.presUnsub).forEach(function (uid) { if (!want[uid]) { try { F.presUnsub[uid](); } catch (e) {} delete F.presUnsub[uid]; delete F.presence[uid]; } });
     Object.keys(want).forEach(function (uid) {
       if (F.presUnsub[uid]) return;
-      F.presUnsub[uid] = presRef(uid).onSnapshot(function (d) { F.presence[uid] = d.exists ? d.data() : null; render(); }, function () {
+      F.presUnsub[uid] = presRef(uid).onSnapshot(function (d) { delete F.presReadDenied[uid]; F.presence[uid] = d.exists ? d.data() : null; render(); }, function (e) {
+        if (e && e.code === "permission-denied") { F.presReadDenied[uid] = (F.presReadDenied[uid] || 0) + 1; if (F.presReadDenied[uid] === 2) render(); }
         // usually means they haven't finished adding me back yet: try again shortly
         F.presence[uid] = null; delete F.presUnsub[uid];
         setTimeout(function () { if (F.user && F.friends[uid] && F.friends[uid].status === "friend") syncPresenceListeners(); }, 5000);
@@ -101,7 +107,7 @@
   // ---------------- listeners ----------------
   function stopAll() {
     F.unsub.forEach(function (u) { try { u(); } catch (e) {} }); F.unsub = [];
-    stopPresence(); stopPresenceListeners();
+    stopPresence(); stopPresenceListeners(); F.presDenied = false; F.presReadDenied = {};
     if (F.unsubMsgs) { try { F.unsubMsgs(); } catch (e) {} F.unsubMsgs = null; }
     F.setupFor = ""; F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.search = ""; F.results = []; F.view = "list"; F.chatWith = null; F.msgs = [];
   }
@@ -341,6 +347,8 @@
     var outp = Object.keys(F.outgoing).map(function (k) { return F.outgoing[k]; }).filter(function (r) { return r.status === "pending" && !F.friends[r.to]; });
     var fr = friendList("friend");
     h += '<section class="panel"><div class="sec-head"><h2>Your Friends</h2></div>';
+    var readBlocked = Object.keys(F.presReadDenied).some(function (k) { return F.presReadDenied[k] >= 2; });
+    if (fr.length && (F.presDenied || readBlocked)) h += '<p class="autherr">Online status and chip balances need the updated Player Hub rules published in Firebase (Firestore Database &gt; Rules).</p>';
     h += fr.length ? fr.map(function (f) {
       var dot = unread(chatId(me(), f.uid)) ? '<span class="udot" aria-label="New message"></span>' : "";
       return '<div class="frow"><span class="fr-name fr-col"><span>' + dot + esc(f.name) + "</span>" + presenceHTML(f.uid) + "</span>" +
