@@ -43,6 +43,7 @@
       tasks: Array.isArray(st.tasks) ? clone(st.tasks) : [],
       folders: Array.isArray(st.folders) ? clone(st.folders) : [],
       homeOrder: { order: st.homeOrder && Array.isArray(st.homeOrder.order) ? st.homeOrder.order.slice() : [], updatedAt: num(st.homeOrder && st.homeOrder.updatedAt) },
+      places: Array.isArray(st.places) ? clone(st.places) : [],
       links: Array.isArray(st.links) ? clone(st.links).map(function (l) { delete l.iconTried; return l; }) : [],
       chips: { balance: st.chips && isFinite(Number(st.chips.balance)) ? Number(st.chips.balance) : 500, updatedAt: num(st.chips && st.chips.updatedAt), settled: (st.chips && st.chips.settled) || "", lastDaily: (st.chips && st.chips.lastDaily) || "" },
       done: st.done && typeof st.done === "object" ? clone(st.done) : {},
@@ -150,6 +151,7 @@
         folders: mergeList(local.data.folders, cloud.data.folders, "folder:", tombs, primaryIsCloud),
         homeOrder: num(cloud.data.homeOrder.updatedAt) > num(local.data.homeOrder.updatedAt) ? cloud.data.homeOrder : local.data.homeOrder,
         links: mergeList(local.data.links, cloud.data.links, "link:", tombs, primaryIsCloud),
+        places: mergeList(local.data.places, cloud.data.places, "place:", tombs, primaryIsCloud),
         chips: num(cloud.data.chips.updatedAt) > num(local.data.chips.updatedAt) ? cloud.data.chips : local.data.chips,
         done: dd.done, doneAt: dd.doneAt,
         days: mergeDays(local.data.days, cloud.data.days, tombs, primaryIsCloud)

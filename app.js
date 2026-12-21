@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], updatedAt: 0 } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -33,7 +33,7 @@
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
-    ["banks", "goals", "tasks", "folders", "links"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    ["banks", "goals", "tasks", "folders", "links", "places"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.homeOrder && typeof d.homeOrder === "object" && Array.isArray(d.homeOrder.order)) s.homeOrder = { order: d.homeOrder.order.map(String).slice(0, 200), updatedAt: typeof d.homeOrder.updatedAt === "number" ? d.homeOrder.updatedAt : 0 };
     if (d.chips && typeof d.chips === "object") {
       var cb = Number(d.chips.balance);
@@ -77,6 +77,7 @@
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
     (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
+    (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
     (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n, i) { map["note:" + n.id] = JSON.stringify([k, n.text, n.color || 0, !!n.starred, i]); }); });
@@ -84,7 +85,7 @@
   }
   function eachRecord(st, fn) {
     fn(st.profile, "profile");
-    ["banks", "goals", "tasks", "folders", "links"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    ["banks", "goals", "tasks", "folders", "links", "places"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
   }
   // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
@@ -872,6 +873,7 @@
       var theme = state.theme, sound = state.sound;
       if (next && typeof next === "object" && !Array.isArray(next.folders)) next.folders = [];
       if (next && typeof next === "object" && !Array.isArray(next.links)) next.links = [];
+      if (next && typeof next === "object" && !Array.isArray(next.places)) next.places = [];
       state = normalize(next);
       state.theme = theme; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
@@ -902,6 +904,7 @@
       }
       renderAll();
       if (window.PlayerHubGames) { try { window.PlayerHubGames.refresh(); } catch (e) {} }
+      if (window.PlayerHubWeather && window.PlayerHubWeather.refresh) { try { window.PlayerHubWeather.refresh(); } catch (e) {} }
     },
     toast: toast,
     esc: esc,
@@ -909,6 +912,15 @@
     profileName: function () { return state.profile.name || ""; },
     getChips: function () { return state.chips.balance; },
     chipsSettled: function () { return state.chips.settled || ""; },
+    // saved weather cities (your own account only)
+    places: function () { return (state.places || []).slice(); },
+    addPlace: function (p) {
+      var key = function (x) { return Number(x.lat).toFixed(2) + "," + Number(x.lon).toFixed(2); };
+      if ((state.places || []).some(function (x) { return key(x) === key(p); })) return false;
+      state.places.push({ id: uid(), name: String(p.name || "City").slice(0, 60), lat: Number(p.lat), lon: Number(p.lon) });
+      save(); return true;
+    },
+    removePlace: function (id) { state.places = (state.places || []).filter(function (x) { return x.id !== id; }); save(); },
     chipsLastDaily: function () { return state.chips.lastDaily || ""; },
     // play chips only (never real money); the latest change wins when syncing
     setChips: function (balance, settled, lastDaily) {
