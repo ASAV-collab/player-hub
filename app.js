@@ -389,23 +389,53 @@
       if (audioCtx.state === "suspended") audioCtx.resume();
     } catch (e) {}
   }
+  // Alarm clock ring: repeating "beep-beep-beep-beep" bursts until stopped (auto-stops after 2 minutes)
+  var alarmIv = null, alarmOut = null, alarmStopAt = 0;
+  function alarmBurst() {
+    if (!audioCtx || !alarmOut) return;
+    var t = audioCtx.currentTime + 0.02;
+    for (var i = 0; i < 4; i++) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "square"; o.frequency.value = 2048;
+      var t0 = t + i * 0.14;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.18, t0 + 0.005);
+      g.gain.setValueAtTime(0.18, t0 + 0.075);
+      g.gain.linearRampToValueAtTime(0.0001, t0 + 0.085);
+      o.connect(g); g.connect(alarmOut);
+      o.start(t0); o.stop(t0 + 0.09);
+    }
+  }
+  function alarmRinging() { return !!alarmIv; }
+  function startAlarm() {
+    stopAlarm();
+    $("alarmStop").hidden = false;
+    alarmStopAt = Date.now() + 120000;
+    try {
+      unlockAudio();
+      if (audioCtx) { alarmOut = audioCtx.createGain(); alarmOut.gain.value = 1; alarmOut.connect(audioCtx.destination); }
+    } catch (e) { alarmOut = null; }
+    var ring = function () {
+      if (Date.now() >= alarmStopAt) { stopAlarm(); return; }
+      try { alarmBurst(); } catch (e) {}
+      try { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); } catch (e) {}
+    };
+    ring();
+    alarmIv = setInterval(ring, 1000);
+  }
+  function stopAlarm() {
+    if (alarmIv) { clearInterval(alarmIv); alarmIv = null; }
+    if (alarmOut) { try { alarmOut.disconnect(); } catch (e) {} alarmOut = null; }
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+    var b = $("alarmStop"); if (b) b.hidden = true;
+  }
   function chime() {
     if (!state.sound) return;
-    try {
-      unlockAudio(); if (!audioCtx) return;
-      var notes = [880, 1108.73, 1318.51, 1760];
-      notes.forEach(function (f, i) {
-        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.type = "sine"; o.frequency.value = f;
-        var t0 = audioCtx.currentTime + i * 0.18;
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
-        o.connect(g); g.connect(audioCtx.destination);
-        o.start(t0); o.stop(t0 + 0.55);
-      });
-    } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    startAlarm();
+  }
+  function setTimerOpen(open) {
+    $("timerBody").hidden = !open;
+    $("timerDrop").setAttribute("aria-expanded", String(open));
   }
   function renderTimer() {
     var disp = $("timerDisp"), fg = $("ringFg");
@@ -430,6 +460,8 @@
     $("soundToggle").classList.toggle("off", !state.sound);
     $("soundToggle").setAttribute("aria-pressed", String(state.sound));
     Array.prototype.forEach.call(document.querySelectorAll(".preset"), function (b) { b.classList.toggle("on", T.mode === "countdown" && +b.dataset.sec * 1000 === T.duration); });
+    $("timerPeek").textContent = disp.textContent;
+    $("timerPeek").classList.toggle("live", T.running);
   }
   function startTick() { stopTick(); tickIv = setInterval(tick, 200); }
   function stopTick() { if (tickIv) { clearInterval(tickIv); tickIv = null; } }
@@ -458,6 +490,7 @@
     toast(title ? "\u23F0 " + title + " done \u2014 checked off for today!" : "\u23F0 Time's up!");
   }
   function timerStart() {
+    stopAlarm();
     unlockAudio();
     if (T.mode === "countdown") {
       if (T.duration <= 0) { toast("Pick a time first"); return; }
@@ -475,6 +508,7 @@
     T.running = false; stopTick(); renderTimer();
   }
   function timerReset() {
+    stopAlarm();
     T.running = false; stopTick();
     T.remaining = T.duration; T.elapsed = 0; T.linked = null; T.linkedTitle = "";
     renderTimer();
@@ -490,12 +524,15 @@
     T.duration = Math.max(1, Math.round(x.duration || 0)) * 1000; T.remaining = T.duration;
     T.linked = x.id; T.linkedTitle = x.title;
     showTab("tasks");
+    setTimerOpen(true);
     timerStart();
     $("timerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  $("timerDrop").addEventListener("click", function () { setTimerOpen($("timerBody").hidden); });
+  $("alarmStop").addEventListener("click", stopAlarm);
   $("timerToggle").addEventListener("click", function () { if (T.running) timerPause(); else timerStart(); });
   $("timerReset").addEventListener("click", timerReset);
-  $("soundToggle").addEventListener("click", function () { state.sound = !state.sound; save(); if (state.sound) { unlockAudio(); } renderTimer(); toast(state.sound ? "Sound on" : "Sound off"); });
+  $("soundToggle").addEventListener("click", function () { state.sound = !state.sound; save(); if (state.sound) { unlockAudio(); } else { stopAlarm(); } renderTimer(); toast(state.sound ? "Sound on" : "Sound off"); });
   $("modeCount").addEventListener("click", function () { if (T.mode !== "countdown") { timerPause(); T.mode = "countdown"; } renderTimer(); });
   $("modeStop").addEventListener("click", function () { if (T.mode !== "stopwatch") { if (T.running) timerPause(); T.mode = "stopwatch"; T.linked = null; T.linkedTitle = ""; } renderTimer(); });
   $("presets").addEventListener("click", function (e) { var b = e.target.closest(".preset"); if (b) setDuration(+b.dataset.sec); });

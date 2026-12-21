@@ -121,6 +121,16 @@ html[data-theme="light"] .total-lbl{color:#047857}
 .tctrls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .tctrls .btn{flex:1 1 0;min-width:0;padding:0 8px}
 #soundToggle.off{opacity:.55;text-decoration:line-through}
+.timer-drop{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 4px;text-align:left;color:var(--text)}
+.td-title{font-size:18px;font-weight:700;flex:1}
+.td-peek{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted2)}
+.td-peek.live{color:var(--green2)}
+.td-caret{font-size:16px;color:var(--muted);transition:transform .2s}
+.timer-drop[aria-expanded="true"] .td-caret{transform:rotate(180deg)}
+.timer-body{margin-top:10px}
+.timer-body .sec-head{justify-content:center}
+.alarm-stop{margin-top:10px;animation:alarmPulse 1s ease-in-out infinite}
+@keyframes alarmPulse{50%{filter:brightness(1.25)}}
 .day-summary{font-size:13px;color:var(--muted);margin:-4px 0 10px}
 
 /* Calendar */

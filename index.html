@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -72,7 +72,14 @@
   <!-- ============ DAILY TASKS & TIMER ============ -->
   <section class="view" id="view-tasks" aria-label="Daily Tasks and Timer" hidden>
     <section class="panel timer" id="timerPanel">
-      <div class="sec-head"><h2>Timer</h2>
+      <button type="button" class="timer-drop" id="timerDrop" aria-expanded="false" aria-controls="timerBody">
+        <span class="td-title">&#9201;&#65039; Timer</span>
+        <span class="td-peek" id="timerPeek">00:00</span>
+        <span class="td-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <button type="button" class="btn danger-solid big wide alarm-stop" id="alarmStop" hidden>&#128277; Stop Alarm</button>
+      <div class="timer-body" id="timerBody" hidden>
+      <div class="sec-head">
         <div class="seg sm-seg" role="group" aria-label="Timer mode">
           <button type="button" class="seg-btn on" id="modeCount" data-mode="countdown">Countdown</button>
           <button type="button" class="seg-btn" id="modeStop" data-mode="stopwatch">Stopwatch</button>
@@ -104,6 +111,7 @@
         <button type="button" class="btn" id="timerReset">Reset</button>
         <button type="button" class="btn primary big" id="timerToggle">Start</button>
         <button type="button" class="btn" id="soundToggle" aria-pressed="true">&#128276; Sound</button>
+      </div>
       </div>
     </section>
 
@@ -198,7 +206,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 <script src="sync.js?v=2"></script>
 </body>
 </html>
