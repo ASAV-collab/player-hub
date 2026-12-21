@@ -115,12 +115,8 @@
   function renderAll() { renderWidget(); if ($("view-weather") && !$("view-weather").hidden) renderApp(); }
 
   function init() {
-    var wd = $("wxWidget"), root = $("weatherRoot");
-    if (!wd || !root) return;
-    wd.addEventListener("click", function () {
-      if (window.PlayerHub && window.PlayerHub.showTab) window.PlayerHub.showTab("weather");
-      if (!W.loc) useMyLocation(); else if (W.error) fetchWeather(true);
-    });
+    var root = $("weatherRoot");
+    if (!root) return;
     root.addEventListener("click", function (e) {
       var b = e.target.closest("[data-w]"); if (!b) return;
       var a = b.dataset.w;
@@ -136,6 +132,14 @@
     renderWidget();
     fetchWeather(false);
   }
-  window.PlayerHubWeather = { show: function () { renderApp(); fetchWeather(false); }, _w: W };
-  if ($("wxWidget")) init(); else document.addEventListener("DOMContentLoaded", init);
+  var askedOnce = false;
+  window.PlayerHubWeather = {
+    show: function () {
+      renderApp();
+      if (!W.loc && !askedOnce) { askedOnce = true; useMyLocation(); } // first visit: ask for location (comes from the tap on the icon)
+      else fetchWeather(false);
+    },
+    _w: W
+  };
+  if ($("weatherRoot")) init(); else document.addEventListener("DOMContentLoaded", init);
 })();
