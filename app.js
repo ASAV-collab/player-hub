@@ -75,7 +75,7 @@
     map["profile"] = JSON.stringify([st.profile.name || "", st.profile.subtitle || ""]);
     (st.banks || []).forEach(function (b) { map["bank:" + b.id] = JSON.stringify([b.name, b.balance]); });
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
-    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || ""]); });
+    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
     (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
     (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
@@ -160,10 +160,10 @@
   function showTab(tab) {
     currentTab = tab;
     ["home", "card", "tasks", "workout", "cal", "weather", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
-    if (tab === "workout") { setTimerOpen(true); if ($("pushBody")) { $("pushBody").hidden = false; $("pushDrop").setAttribute("aria-expanded", "true"); } }
+
     document.body.classList.toggle("at-home", tab === "home");
     if (tab !== "home") homeEditOff();
-    var TITLES = { card: "Money", tasks: "Tasks", workout: "Workout", cal: "Calendar", weather: "Weather", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
@@ -348,6 +348,7 @@
   }
 
   // ---------- DAILY TASKS ----------
+  function fmtTime12(hm) { var p = String(hm).split(":"), h = +p[0], mi = p[1] || "00"; return (h % 12 || 12) + ":" + mi + (h < 12 ? " AM" : " PM"); }
   function fmtDur(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + pad(sec % 60); }
   var FOLDERS_CLOSED_KEY = "player_hub_folders_closed";
   function closedFolders() { try { return JSON.parse(localStorage.getItem(FOLDERS_CLOSED_KEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -378,7 +379,7 @@
     var timed = x.type === "timed";
       return '<div class="row task' + (done ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
         '<button class="cbox" type="button" data-act="toggle" aria-label="' + (done ? "Uncheck for today" : "Check off for today") + '">' + (done ? CK : UN) + '</button>' +
-        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (done ? " &middot; Done today" : "") + '</div></div>' +
+        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (x.remindAt ? " &middot; &#9200; " + fmtTime12(x.remindAt) : "") + (done ? " &middot; Done today" : "") + '</div></div>' +
         (timed ? '<button class="tbtn-start" type="button" data-act="timer">&#9654; Timer</button>' : "") +
         '<button class="rbtn" type="button" data-act="edit" aria-label="Edit task">&#9998;&#65039;</button>' +
         '<button class="rbtn" type="button" data-act="del" aria-label="Delete task">&#128465;&#65039;</button></div>';
@@ -448,6 +449,7 @@
       '<div class="fld"><span>Type</span><div class="opts"><button type="button" class="opt' + (type === "check" ? " on" : "") + '" data-type="check">&#9745; Check-off<small>Reps / habit</small></button>' +
       '<button type="button" class="opt' + (type === "timed" ? " on" : "") + '" data-type="timed">&#9201;&#65039; Timed<small>Has a timer</small></button></div></div>' +
       '<div class="fld" id="tDurWrap"' + (type === "timed" ? "" : " hidden") + '><span>Duration</span><div class="dur"><label>Minutes<input id="tMin" type="number" inputmode="numeric" min="0" max="999" value="' + dm + '"></label><label>Seconds<input id="tSec" type="number" inputmode="numeric" min="0" max="59" value="' + ds + '"></label></div></div>' +
+      '<label class="fld"><span>Reminder time (optional)</span><input id="tRemind" type="time" value="' + esc(x && x.remindAt ? x.remindAt : "") + '"></label>' +
       '<p class="err" id="tErr" hidden></p><div class="m-actions"><button class="btn" id="tCancel" type="button">Cancel</button><button class="btn primary" id="tSave" type="button">Save</button></div>', function (m) {
       Array.prototype.forEach.call(m.querySelectorAll(".opt"), function (o) { o.onclick = function () {
         type = o.dataset.type;
@@ -465,8 +467,9 @@
           if (dur <= 0) return err("Please set a duration longer than 0 seconds.");
         }
         var folder = m.querySelector("#tFolder").value;
-        if (x) { x.title = title; x.type = type; x.duration = dur; x.folder = folder; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur, folder: folder });
-        save(); closeModal(); renderTasks();
+        var remindAt = /^\d{2}:\d{2}$/.test(m.querySelector("#tRemind").value) ? m.querySelector("#tRemind").value : "";
+        if (x) { x.title = title; x.type = type; x.duration = dur; x.folder = folder; x.remindAt = remindAt; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur, folder: folder, remindAt: remindAt });
+        save(); closeModal(); renderTasks(); renderDay(); renderCalendar();
       };
     });
   }
@@ -624,6 +627,7 @@
     T.duration = Math.max(1, Math.round(x.duration || 0)) * 1000; T.remaining = T.duration;
     T.linked = x.id; T.linkedTitle = x.title;
     showTab("workout");
+    setTimerOpen(true);
     timerStart();
     if ($("timerPanel").scrollIntoView) $("timerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -747,15 +751,21 @@
     var hol = holidaysOn(selected), hp = $("holidayPills");
     hp.hidden = !hol.length;
     hp.innerHTML = hol.map(function (h) { return '<span class="holpill"><span>' + h.icon + "</span>" + esc(h.name) + "</span>"; }).join("");
-    var done = doneList(selected), db = $("doneBox");
-    db.hidden = !done.length;
-    if (done.length) {
-      db.innerHTML = "<h3>\u2705 Daily tasks done this day (" + done.length + ")</h3><ul>" + done.map(function (id) {
-        var t = state.tasks.filter(function (x) { return x.id === id; })[0];
-        return "<li>\u2705 " + esc(t ? t.title : "(deleted task)") + "</li>";
-      }).join("") + "</ul>";
-    }
+    // the same daily tasks as the Daily Task list, checkable for today and past days
+    var done = doneList(selected), future = selected > todayKey();
+    var rows = state.tasks.map(function (x) {
+      var dn = done.indexOf(x.id) >= 0;
+      return '<div class="row task' + (dn ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
+        '<button class="cbox" type="button" data-cal="toggle"' + (future ? " disabled" : "") + ' aria-label="' + (dn ? "Uncheck" : "Check off") + '">' + (dn ? CK : UN) + "</button>" +
+        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (future ? "Coming up" : dn ? "Done" : selected === todayKey() ? "Not done yet" : "Not done") + (x.remindAt ? " &middot; &#9200; " + fmtTime12(x.remindAt) : "") + "</div></div></div>";
+    });
+    done.forEach(function (id) { if (!state.tasks.some(function (x) { return x.id === id; })) rows.push('<div class="row task done"><span class="cbox">' + CK + '</span><div class="rtext"><span class="rtitle">(deleted task)</span></div></div>'); });
+    var dn2 = state.tasks.filter(function (x) { return done.indexOf(x.id) >= 0; }).length;
+    $("dayTasks").innerHTML = '<div class="daytasks-head">Daily Task \u00B7 ' + dn2 + " of " + state.tasks.length + " done</div>" +
+      (rows.length ? rows.join("") : '<div class="empty">No daily tasks yet. Tap <b>+ Add Task</b> to add one.</div>');
     var list = notesOn(selected);
+    $("notesSummary").innerHTML = "&#128221; Notes" + (list.length ? " (" + list.length + ")" : "");
+    if (list.length && !$("notesBox").dataset.touched) $("notesBox").open = true;
     $("notes").innerHTML = list.map(function (n) { return noteHtml(n, selected, false); }).join("");
     $("notesEmpty").hidden = list.length > 0;
     Array.prototype.forEach.call($("notes").querySelectorAll(".ntext"), autoGrow);
@@ -768,6 +778,14 @@
     $("savedEmpty").hidden = out.length > 0;
     Array.prototype.forEach.call($("savedList").querySelectorAll(".ntext"), autoGrow);
   }
+  $("dayTasks").addEventListener("click", function (e) {
+    var b = e.target.closest('[data-cal="toggle"]'); if (!b || b.disabled) return;
+    var id = b.closest(".row").dataset.id;
+    setDone(id, selected, !isDone(id, selected));
+    renderDay(); renderCalendar(); renderTasks();
+  });
+  $("calAddTask").addEventListener("click", function () { taskModal(null); });
+  $("notesBox").addEventListener("toggle", function () { $("notesBox").dataset.touched = "1"; });
   $("newNote").addEventListener("click", function () {
     if (!state.days[selected]) state.days[selected] = [];
     var n = { id: uid(), text: "", color: state.days[selected].length % 6, starred: false };
@@ -816,6 +834,7 @@
     openModal("Settings & Backup",
       '<div class="setrow">' +
       '<button class="btn" id="sTheme" type="button">' + (state.theme === "dark" ? "&#9728;&#65039; Switch to Light Mode" : "&#127769; Switch to Dark Mode") + "</button>" +
+      '<button class="btn" id="sNotify" type="button">&#128276; Task Reminders: ' + (window.PlayerHubNotify && window.PlayerHubNotify.isOn() ? "On" : "Off") + "</button>" +
       '<button class="btn" id="sExport" type="button">&#11015;&#65039; Export Backup (JSON)</button>' +
       '<button class="btn" id="sImport" type="button">&#11014;&#65039; Import Backup (JSON)</button>' +
       '<input id="sFile" type="file" accept="application/json,.json" hidden>' +
@@ -824,6 +843,7 @@
       '<div id="sResetAsk" hidden><p class="modalsub" style="margin-top:10px">This deletes all banks, tasks, goals, and notes on this device. Export a backup first if you want to keep them.</p><div class="m-actions"><button class="btn" id="sResetNo" type="button">Cancel</button><button class="btn danger-solid" id="sResetYes" type="button">Yes, Reset Everything</button></div></div></div>' +
       '<p class="modalsub" style="margin-top:12px">Everything is saved privately on this device only.</p>', function (m) {
       m.querySelector("#sTheme").onclick = toggleTheme;
+      m.querySelector("#sNotify").onclick = function () { if (window.PlayerHubNotify) window.PlayerHubNotify.openSettings(); };
       m.querySelector("#sExport").onclick = function () {
         var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
         var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -913,6 +933,9 @@
     getChips: function () { return state.chips.balance; },
     chipsSettled: function () { return state.chips.settled || ""; },
     // saved weather cities (your own account only)
+    // for task reminders
+    todayTasks: function () { var t = todayKey(); return state.tasks.map(function (x) { return { id: x.id, title: x.title, remindAt: x.remindAt || "", done: isDone(x.id, t) }; }); },
+    todayKey: todayKey,
     places: function () { return (state.places || []).slice(); },
     addPlace: function (p) {
       var key = function (x) { return Number(x.lat).toFixed(2) + "," + Number(x.lon).toFixed(2); };

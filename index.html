@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -40,7 +40,7 @@
     <div class="home-widget" id="homeWidget"></div>
     <div class="home-grid" id="homeGrid">
       <button class="app" type="button" data-go="card"><span class="app-ic ic-money">&#128176;</span><span class="app-nm">Money</span></button>
-      <button class="app" type="button" data-go="tasks"><span class="app-ic ic-tasks">&#9989;</span><span class="app-nm">Tasks</span></button>
+      <button class="app" type="button" data-go="tasks"><span class="app-ic ic-tasks">&#9989;</span><span class="app-nm">Daily Task</span></button>
       <button class="app" type="button" data-go="workout"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Workout</span></button>
       <button class="app" type="button" data-go="cal"><span class="app-ic ic-cal"><span class="cal-mon" id="icMon">DEC</span><span class="cal-day" id="icDay">21</span></span><span class="app-nm">Calendar</span></button>
       <button class="app" type="button" data-go="weather"><span class="app-ic ic-wx">&#9925;</span><span class="app-nm">Weather</span></button>
@@ -91,7 +91,7 @@
   <!-- ============ DAILY TASKS & TIMER ============ -->
   <section class="view" id="view-tasks" aria-label="Daily Tasks" hidden>
     <section class="panel">
-      <div class="sec-head"><h2>Daily Tasks</h2><div class="headbtns"><button class="btn sm" id="addFolder" type="button">+ Folder</button><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div></div>
+      <div class="sec-head"><h2>Daily Task</h2><div class="headbtns"><button class="btn sm" id="addFolder" type="button">+ Folder</button><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div></div>
       <div class="day-summary" id="taskSummary">0 of 0 done today</div>
       <div class="tasks" id="tasks"></div>
       <div class="empty" id="tasksEmpty">No daily tasks yet.<br>Tap <b>+ Add Task</b> to add one, like <b>25 Pushups</b> or <b>Mountain Climbers</b>.</div>
@@ -116,17 +116,21 @@
       <section class="cal" aria-label="Month calendar">
         <div class="dow" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
         <div class="grid" id="grid" role="grid"></div>
-        <div class="legend"><span><i class="dot note"></i>Notes</span><span><i class="dot task"></i>Tasks done</span><span><i class="dot hol"></i>Holiday</span></div>
+        <div class="legend"><span><i class="dot task"></i>Tasks done</span><span><i class="dot note"></i>Notes</span><span><i class="dot hol"></i>Holiday</span></div>
       </section>
       <section class="day">
         <div class="dayhead">
           <h2 id="dayTitle"></h2>
-          <button class="btn primary sm" id="newNote" type="button">+ New Note</button>
+          <button class="btn primary sm" id="calAddTask" type="button">+ Add Task</button>
         </div>
         <div class="holpills" id="holidayPills" hidden></div>
-        <div class="donebox" id="doneBox" hidden></div>
-        <div class="notes" id="notes"></div>
-        <div class="empty" id="notesEmpty">No notes for this day yet.<br>Tap <b>+ New Note</b> to add one.</div>
+        <div class="daytasks" id="dayTasks"></div>
+        <details class="notesbox" id="notesBox">
+          <summary id="notesSummary">&#128221; Notes</summary>
+          <button class="btn sm" id="newNote" type="button">+ New Note</button>
+          <div class="notes" id="notes"></div>
+          <div class="empty" id="notesEmpty">No notes for this day.</div>
+        </details>
       </section>
     </div>
     <div id="calSavedView" hidden>
@@ -135,7 +139,7 @@
     </div>
   </section>
   <!-- ============ WORKOUT (Pushup Clock + Timer) ============ -->
-  <section class="view solo" id="view-workout" aria-label="Workout" hidden>
+  <section class="view" id="view-workout" aria-label="Workout" hidden>
     <section class="panel timer" id="pushPanel">
       <button type="button" class="timer-drop" id="pushDrop" aria-expanded="false" aria-controls="pushBody">
         <span class="td-title">&#128170; Pushup Clock</span>
@@ -257,11 +261,12 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=18"></script>
 <script src="sync.js?v=8"></script>
 <script src="games.js?v=5"></script>
 <script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>
 <script src="weather.js?v=3"></script>
+<script src="notify.js?v=1"></script>
 </body>
 </html>

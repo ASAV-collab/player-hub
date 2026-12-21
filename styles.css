@@ -391,9 +391,6 @@ body.at-home #main{padding-bottom:calc(var(--safe-b) + 24px)}
 @media (max-width:360px){ .app-ic{width:56px;height:56px;font-size:28px;border-radius:13px} .home-time{font-size:46px} }
 @media (min-width:520px){ .home-grid{gap:26px 14px} .app-ic{width:70px;height:70px;font-size:34px;border-radius:16px} }
 /* Timer and Pushup Clock on their own screens */
-.view.solo .timer-drop{pointer-events:none}
-.view.solo .td-caret,.view.solo .td-peek{display:none}
-.view.solo .timer-body{margin-top:6px}
 .tabbar{gap:2px;padding-left:4px;padding-right:4px}
 .tabbtn{font-size:10.5px}
 @media (max-width:380px){ .tabbtn{font-size:9.5px} .tabbtn .ti{font-size:18px} }
@@ -487,3 +484,13 @@ body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
 .wx-ct{font-size:40px;font-weight:300;line-height:1}
 .wx-rm{position:absolute;left:-6px;top:-6px;min-width:26px;height:26px;border-radius:13px;background:#EF4444;color:#fff;font-size:18px;font-weight:700;padding:0 6px;border:2px solid var(--bg)}
 .wx-rm.sure{font-size:12px;padding:0 10px}
+
+/* Calendar: daily tasks for the day, notes tucked below */
+.daytasks{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.daytasks-head{font-size:13px;font-weight:700;color:var(--muted2)}
+.daytasks .cbox:disabled{opacity:.4}
+.notesbox{border:1px solid var(--line);border-radius:14px;padding:6px 10px;background:var(--card)}
+.notesbox summary{cursor:pointer;font-weight:700;font-size:15px;padding:6px 0}
+.notesbox .notes{margin-top:8px}
+.notesbox #newNote{margin:4px 0}
+.notesbox .empty{margin-top:8px;padding:12px}

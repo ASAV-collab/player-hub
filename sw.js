@@ -1,5 +1,5 @@
-var CACHE = "player-hub-v23";
-var FILES = ["./", "index.html", "styles.css?v=17", "app.js?v=16", "sync.js?v=8", "games.js?v=5", "friends.js?v=9", "pushups.js?v=1", "weather.js?v=3", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
+var CACHE = "player-hub-v25";
+var FILES = ["./", "index.html", "styles.css?v=18", "app.js?v=18", "sync.js?v=8", "games.js?v=5", "friends.js?v=9", "pushups.js?v=1", "weather.js?v=3", "notify.js?v=1", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.concat(["https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"].map(function (u) { return new Request(u, { mode: "no-cors" }); }))).catch(function () { return c.addAll(FILES); }); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf("player-hub-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener("fetch", function (e) {
@@ -23,5 +23,13 @@ self.addEventListener("fetch", function (e) {
     var net = fetch(e.request).then(function (r) { if (r && r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); } return r; });
     if (m) { net.catch(function () {}); return m; }
     return net.catch(function () { return e.request.mode === "navigate" ? caches.match("index.html") : Response.error(); });
+  }));
+});
+// Tapping a reminder opens Player Hub (or brings it to the front)
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { if ("focus" in list[i]) return list[i].focus(); }
+    return self.clients.openWindow ? self.clients.openWindow("./") : null;
   }));
 });
