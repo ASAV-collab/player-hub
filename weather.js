@@ -55,6 +55,7 @@
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&forecast_days=7";
     fetch(url).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); }).then(function (d) {
       W.loading[k] = false; W.cache[k] = { data: d, at: Date.now() }; W.error = ""; save(); render();
+      if (H() && H().refreshHome) H().refreshHome();
     }).catch(function () { W.loading[k] = false; W.error = "Couldn't load the weather. Check your internet and try again."; render(); });
   }
   function fetchVisible(force) {
@@ -201,6 +202,8 @@
       if (m.gps) W.gps = { lat: m.lat, lon: m.lon }; else H().addPlace({ name: m.name, lat: m.lat, lon: m.lon });
       save();
     }
+    // fill the home screen weather widget
+    setTimeout(function () { var p0 = pages()[0]; if (p0) fetchFor(p0, false); if (H() && H().refreshHome) H().refreshHome(); }, 0);
   }
   window.PlayerHubWeather = {
     show: function () {
@@ -210,6 +213,14 @@
       else fetchVisible(false);
     },
     refresh: function () { render(); },
+    // for the small home screen widget: your first location (current location, or your first saved city)
+    summary: function () {
+      var p = pages()[0]; if (!p) return null;
+      var c = W.cache[lkey(p)], d = c && c.data; if (!d || !d.current) return { name: p.gps ? "My Location" : p.name.split(",")[0], temp: "\u2014", icon: "\u26C5", text: "Loading\u2026" };
+      var cc = cond(d.current.weather_code, d.current.is_day);
+      return { name: p.gps ? "My Location" : p.name.split(",")[0], temp: temp(d.current.temperature_2m), icon: cc.icon, text: cc.text };
+    },
+    prefetch: function () { var p = pages()[0]; if (p) fetchFor(p, false); },
     _w: W
   };
   if ($("weatherRoot")) init(); else document.addEventListener("DOMContentLoaded", init);

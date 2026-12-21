@@ -933,6 +933,7 @@
     toast: toast,
     esc: esc,
     showTab: showTab,
+    refreshHome: function () { if (currentTab === "home") renderHome(); },
     profileName: function () { return state.profile.name || ""; },
     getChips: function () { return state.chips.balance; },
     chipsSettled: function () { return state.chips.settled || ""; },
@@ -976,9 +977,14 @@
     var calIc = (BUILTIN || {})["b:cal"]; // may be inside a folder, so look it up on the icon itself
     if (calIc) { calIc.querySelector(".cal-mon").textContent = DAYS[now.getDay()].slice(0, 3).toUpperCase(); calIc.querySelector(".cal-day").textContent = String(now.getDate()); }
     var dn = doneTodayCount(), tot = state.tasks.length;
-    $("homeWidget").innerHTML = '<div class="hw"><b>' + dn + "/" + tot + '</b><span>Tasks today</span></div>' +
-      '<div class="hw"><b>&#128293; ' + streak() + '</b><span>Day streak</span></div>' +
-      '<div class="hw"><b>&#129689; ' + state.chips.balance.toLocaleString("en-US") + '</b><span>Play chips</span></div>';
+    // three small widgets: Money total, Weather, Daily Task (tap each to open its app)
+    var wx = window.PlayerHubWeather && window.PlayerHubWeather.summary ? window.PlayerHubWeather.summary() : null;
+    var left = tot - dn;
+    $("homeWidget").innerHTML =
+      '<button type="button" class="hwd hwd-money" data-hw="card"><span class="hwd-lbl">&#128176; Money</span><b class="hwd-big" id="hwMoney">' + money(totalBalance()) + '</b><span class="hwd-sub">' + state.banks.length + " account" + (state.banks.length === 1 ? "" : "s") + "</span></button>" +
+      '<button type="button" class="hwd hwd-wx" data-hw="weather"><span class="hwd-lbl">' + (wx ? esc(wx.name) : "&#9925; Weather") + '</span><b class="hwd-big">' + (wx ? wx.icon + " " + wx.temp : "&#9925;") + '</b><span class="hwd-sub">' + (wx ? esc(wx.text) : "Tap to set up") + "</span></button>" +
+      '<button type="button" class="hwd hwd-task" data-hw="tasks"><span class="hwd-lbl">&#9989; Daily Task</span><b class="hwd-big">' + (tot ? (left ? left + " left" : "All done") : "\u2014") + '</b><span class="hwd-sub">' + dn + "/" + tot + " &middot; &#128293; " + streak() + "</span></button>";
+    if (window.PlayerHubWeather && window.PlayerHubWeather.prefetch) window.PlayerHubWeather.prefetch();
     renderCustomApps();
   }
   // ---------- custom link apps ("+ Add App"), saved only in your own account ----------
@@ -1333,6 +1339,7 @@
       if (go === "settings") settingsModal(); else showTab(go);
     });
   })();
+  $("homeWidget").addEventListener("click", function (e) { var b = e.target.closest("[data-hw]"); if (b) showTab(b.dataset.hw); });
   $("brandHome").addEventListener("click", function () { showTab("home"); });
   $("backHome").addEventListener("click", function () { showTab("home"); });
   setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);
