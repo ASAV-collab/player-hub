@@ -339,3 +339,5 @@ html[data-theme="light"] .chip-lbl{color:var(--goldd)}
 .chatinput{display:flex;gap:8px}
 .chatinput input{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1px solid var(--line2);background:var(--input);color:var(--text);font-size:16px;padding:0 12px;outline:none}
 @media (max-width:380px){ .tabbtn{font-size:10.5px} .tabbtn .ti{font-size:19px} .chipbtn{width:44px;height:44px} .mecard{grid-template-columns:1fr} }
+.fresults{margin-top:6px}
+.fr-sent{font-size:13px;font-weight:700;color:var(--muted)}

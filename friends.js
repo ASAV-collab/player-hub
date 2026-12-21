@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var H = null;
   var esc = function (s) { return H.esc(s); };
-  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false };
+  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0 };
 
   function fb() { return window.PlayerHubSync && window.PlayerHubSync.fb ? window.PlayerHubSync.fb() : { db: null, user: null }; }
   function db() { return fb().db; }
@@ -59,7 +59,7 @@
   function stopAll() {
     F.unsub.forEach(function (u) { try { u(); } catch (e) {} }); F.unsub = [];
     if (F.unsubMsgs) { try { F.unsubMsgs(); } catch (e) {} F.unsubMsgs = null; }
-    F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.view = "list"; F.chatWith = null; F.msgs = [];
+    F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.search = ""; F.results = []; F.view = "list"; F.chatWith = null; F.msgs = [];
   }
   function friendsCol(uid) { return db().collection("users").doc(uid || me()).collection("friends"); }
   function reqCol() { return db().collection("friendRequests"); }
@@ -132,6 +132,37 @@
     }).catch(function (e) { console.warn(e); H.toast("Couldn't look that up right now"); });
   }
   function myCode() { return F.profile ? F.profile.code : ""; }
+  // live name search: prefix match on the lower-case display name, at most 10 people shown
+  var searchT = null;
+  function onSearchInput(v) {
+    F.search = String(v || "");
+    clearTimeout(searchT);
+    var term = F.search.trim().toLowerCase();
+    if (!term) { F.results = []; renderResults(); return; }
+    searchT = setTimeout(function () { runSearch(term); }, 250);
+  }
+  function runSearch(term) {
+    var seq = ++F.searchSeq;
+    db().collection("publicProfiles").orderBy("nameLower").startAt(term).endAt(term + "\uf8ff").limit(25).get().then(function (qs) {
+      if (seq !== F.searchSeq) return;
+      var out = [];
+      qs.forEach(function (d) {
+        if (d.id === me() || F.friends[d.id]) return; // hide myself, my friends and people I blocked
+        out.push({ uid: d.id, p: d.data() });
+      });
+      F.results = out.slice(0, 10); renderResults();
+    }).catch(function (e) { console.warn("Player Hub friend search failed:", e && e.code ? e.code : e); });
+  }
+  function resultsHTML() {
+    if (!F.search.trim()) return "";
+    if (!F.results.length) return '<div class="fempty">No players found with that name yet.</div>';
+    return F.results.map(function (x) {
+      var asked = F.outgoing[me() + "_" + x.uid] && F.outgoing[me() + "_" + x.uid].status === "pending";
+      return '<div class="frow"><span class="fr-name">' + esc(x.p.name) + " <small>" + esc(x.p.code) + "</small></span>" +
+        (asked ? '<span class="fr-sent">Requested</span>' : '<button class="btn primary sm" type="button" data-f="addres" data-id="' + esc(x.uid) + '">Add</button>') + "</div>";
+    }).join("");
+  }
+  function renderResults() { var box = $("friendResults"); if (box) box.innerHTML = resultsHTML(); }
   function sendRequest(uid, p) {
     var f = F.friends[uid];
     if (f && f.status === "friend") { H.toast(p.name + " is already your friend"); return; }
@@ -141,7 +172,7 @@
     var ref = reqCol().doc(me() + "_" + uid);
     return ref.delete().catch(function () {}).then(function () {
       return ref.set({ from: me(), to: uid, fromName: myName(), fromCode: myCode(), toName: p.name || "Friend", toCode: p.code || "", status: "pending", createdAt: Date.now() });
-    }).then(function () { H.toast("Friend request sent to " + (p.name || "them")); $("addFriendIn") && ($("addFriendIn").value = ""); })
+    }).then(function () { H.toast("Friend request sent to " + (p.name || "them")); })
       .catch(function (e) { console.warn(e); H.toast("Couldn't send that request"); });
   }
   function accept(r) {
@@ -242,7 +273,8 @@
     var h = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div>' +
       '<div class="mecard"><div><div class="me-lbl">Your name</div><div class="me-val">' + esc(F.profile.name) + ' <button class="linkbtn" type="button" data-f="rename">Edit</button></div></div>' +
       '<div><div class="me-lbl">Your friend code</div><div class="me-val code">' + esc(F.profile.code) + ' <button class="linkbtn" type="button" data-f="copycode">Copy</button></div></div></div>' +
-      '<div class="joinrow"><input id="addFriendIn" class="codein wide" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Friend code or name"><button class="btn primary" type="button" data-f="add">Add</button></div></section>';
+      '<div class="joinrow"><input id="addFriendIn" class="codein wide" type="search" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Search a name or type a friend code" value="' + esc(F.search) + '"><button class="btn primary" type="button" data-f="add">Add</button></div>' +
+      '<div class="fresults" id="friendResults">' + resultsHTML() + "</div></section>";
     var inc = pendingIncoming();
     if (inc.length) h += '<section class="panel"><div class="sec-head"><h2>Friend Requests</h2></div>' + inc.map(function (r) {
       return '<div class="frow"><span class="fr-name">' + esc(r.fromName || "Player") + ' <small>' + esc(r.fromCode || "") + '</small></span><button class="btn green sm" type="button" data-f="accept" data-id="' + esc(r.from) + '">Accept</button><button class="btn sm" type="button" data-f="decline" data-id="' + esc(r.from) + '">Decline</button></div>';
@@ -261,7 +293,9 @@
     h += "</section>";
     var bl = friendList("blocked");
     if (bl.length) h += '<section class="panel"><div class="sec-head"><h2>Blocked</h2></div>' + bl.map(function (f) { return '<div class="frow"><span class="fr-name">' + esc(f.name) + '</span><button class="btn sm" type="button" data-f="unblock" data-id="' + esc(f.uid) + '">Unblock</button></div>'; }).join("") + "</section>";
+    var ae = document.activeElement, keep = ae && ae.id === "addFriendIn", pos = keep ? ae.selectionStart : 0;
     root().innerHTML = h;
+    if (keep) { var inp = $("addFriendIn"); try { inp.focus({ preventScroll: true }); inp.setSelectionRange(pos, pos); } catch (e) {} }
   }
   function chatHTML() {
     var f = F.friends[F.chatWith] || { name: "Friend" };
@@ -285,6 +319,7 @@
     var a = b.dataset.f, id = b.dataset.id;
     if (a === "signin") { if (window.PlayerHubSync) window.PlayerHubSync.openSignIn(); return; }
     if (a === "add") return addFriend(($("addFriendIn") || {}).value);
+    if (a === "addres") { var hit = F.results.filter(function (x) { return x.uid === id; })[0]; if (hit) { sendRequest(hit.uid, hit.p); setTimeout(renderResults, 600); } return; }
     if (a === "copycode") {
       var txt = "Add me on Player Hub! My friend code is " + myCode();
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { H.toast("Friend code copied"); }, function () { H.toast("Your code: " + myCode()); });
@@ -334,6 +369,7 @@
   function start() {
     H = window.PlayerHub; if (!H || !root()) return;
     root().addEventListener("click", onClick);
+    root().addEventListener("input", function (e) { if (e.target && e.target.id === "addFriendIn") onSearchInput(e.target.value); });
     root().addEventListener("keydown", function (e) {
       if (e.key !== "Enter" || !e.target) return;
       if (e.target.id === "chatIn") sendText();
