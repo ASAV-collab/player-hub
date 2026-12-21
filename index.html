@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Player Hub</title>
+<meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Player card, multi-bank money, daily tasks with timer, calendar notes, games and friends.">
 <meta name="theme-color" content="#0B0F17">
 <meta name="color-scheme" content="dark light">
@@ -15,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -36,12 +37,14 @@
   <!-- ============ HOME ============ -->
   <section class="view" id="view-home" aria-label="Home">
     <div class="home-top"><div class="home-time" id="homeTime"></div><div class="home-date" id="homeDate"></div></div>
+    <button class="wx-widget" id="wxWidget" type="button" aria-label="Weather"></button>
     <div class="home-widget" id="homeWidget"></div>
     <div class="home-grid" id="homeGrid">
       <button class="app" type="button" data-go="card"><span class="app-ic ic-money">&#128176;</span><span class="app-nm">Money</span></button>
       <button class="app" type="button" data-go="tasks"><span class="app-ic ic-tasks">&#9989;</span><span class="app-nm">Tasks</span></button>
       <button class="app" type="button" data-go="workout"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Workout</span></button>
       <button class="app" type="button" data-go="cal"><span class="app-ic ic-cal"><span class="cal-mon" id="icMon">DEC</span><span class="cal-day" id="icDay">21</span></span><span class="app-nm">Calendar</span></button>
+      <button class="app" type="button" data-go="weather"><span class="app-ic ic-wx">&#9925;</span><span class="app-nm">Weather</span></button>
       <button class="app" type="button" data-go="games"><span class="app-ic ic-games">&#127918;</span><span class="app-nm">Games</span></button>
       <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
       <button class="app" type="button" data-go="settings"><span class="app-ic ic-set">&#9881;&#65039;</span><span class="app-nm">Settings</span></button>
@@ -199,6 +202,11 @@
 
   </section>
 
+  <!-- ============ WEATHER ============ -->
+  <section class="view" id="view-weather" aria-label="Weather" hidden>
+    <div id="weatherRoot"></div>
+  </section>
+
   <!-- ============ GAMES ============ -->
   <section class="view" id="view-games" aria-label="Games" hidden>
     <div id="gamesRoot"></div>
@@ -250,10 +258,11 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 <script src="sync.js?v=5"></script>
 <script src="games.js?v=5"></script>
 <script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>
+<script src="weather.js?v=1"></script>
 </body>
 </html>

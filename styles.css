@@ -411,3 +411,35 @@ body.at-home #main{padding-bottom:calc(var(--safe-b) + 24px)}
 html[data-theme="light"] .backhome{color:#2563EB}
 body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
 @media (max-width:380px){ .topbar .apptitle{font-size:16px} .backhome{font-size:16px} }
+
+/* Weather widget + app */
+.ic-wx{background:linear-gradient(180deg,#38BDF8,#1D4ED8)}
+.wx-widget{display:flex;justify-content:space-between;align-items:stretch;gap:10px;width:100%;text-align:left;color:#fff;border-radius:22px;padding:14px 16px;min-height:118px;background:linear-gradient(160deg,#3B82F6,#1E3A8A);box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.wxw-left{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.wxw-loc{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wxw-temp{font-size:48px;font-weight:300;line-height:1}
+.wxw-right{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;text-align:right}
+.wxw-ico{font-size:30px;line-height:1}
+.wxw-cond{font-size:13px;font-weight:600}
+.wxw-hl{font-size:13px;font-weight:600;opacity:.9}
+.wxw-empty{display:flex;align-items:center;gap:12px}
+.wxw-empty b{display:block;font-size:17px}
+.wxw-empty small{opacity:.85;font-size:13px}
+.wx-hero{text-align:center;padding:10px 0 6px}
+.wx-loc{font-size:24px;font-weight:600}
+.wx-temp{font-size:80px;font-weight:200;line-height:1;margin:2px 0}
+.wx-cond{font-size:17px;font-weight:600;color:var(--muted2)}
+.wx-hl{font-size:15px;font-weight:600;margin-top:4px}
+.wx-panel{padding:12px}
+.wx-sub{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--muted);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.wx-hours{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.wx-h{flex:0 0 54px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:600}
+.wx-hi{font-size:22px}
+.wx-pp,.wx-di small{font-size:11px;color:#60A5FA;font-weight:700}
+.wx-d{display:grid;grid-template-columns:52px 44px 38px 1fr 38px;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;font-weight:600}
+.wx-d:first-of-type{border-top:0}
+.wx-di{font-size:20px;display:flex;flex-direction:column;align-items:center;line-height:1}
+.wx-lo{color:var(--muted);text-align:right}
+.wx-bar{position:relative;height:5px;border-radius:3px;background:var(--panel2)}
+.wx-bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#60A5FA,#FBBF24)}
+.wx-foot{text-align:center;font-size:12px;color:var(--muted)}

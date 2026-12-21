@@ -156,10 +156,11 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "workout", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "weather", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
     if (tab === "workout") { setTimerOpen(true); if ($("pushBody")) { $("pushBody").hidden = false; $("pushDrop").setAttribute("aria-expanded", "true"); } }
     document.body.classList.toggle("at-home", tab === "home");
-    var TITLES = { card: "Money", tasks: "Tasks", workout: "Workout", cal: "Calendar", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Tasks", workout: "Workout", cal: "Calendar", weather: "Weather", games: "Games", friends: "Friends" };
+    if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
     if (tab === "home") renderHome();
