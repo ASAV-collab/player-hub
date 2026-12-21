@@ -156,7 +156,9 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["card", "tasks", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    document.body.classList.toggle("at-home", tab === "home");
+    if (tab === "home") renderHome();
     Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
     window.scrollTo(0, 0);
     if (tab === "card") renderCard();
@@ -852,7 +854,7 @@
   }
   setInterval(checkDayChange, 30000);
 
-  function renderAll() { renderCard(); renderTasks(); renderCalendar(); renderDay(); renderTimer(); }
+  function renderAll() { renderCard(); renderTasks(); renderCalendar(); renderDay(); renderTimer(); if (currentTab === "home") renderHome(); }
 
   // ---------- hooks for sync.js ----------
   window.PlayerHub = {
@@ -914,7 +916,32 @@
   applyTheme();
   stampInit();
   renderAll();
-  showTab("card");
+  // ---------- HOME (app icons) ----------
+  function renderHome() {
+    var now = new Date();
+    $("homeTime").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    $("homeDate").textContent = DAYS[now.getDay()] + ", " + MONTHS[now.getMonth()] + " " + now.getDate();
+    $("icMon").textContent = DAYS[now.getDay()].slice(0, 3).toUpperCase();
+    $("icDay").textContent = String(now.getDate());
+    var dn = doneTodayCount(), tot = state.tasks.length;
+    $("homeWidget").innerHTML = '<div class="hw"><b>' + dn + "/" + tot + '</b><span>Tasks today</span></div>' +
+      '<div class="hw"><b>&#128293; ' + streak() + '</b><span>Day streak</span></div>' +
+      '<div class="hw"><b>&#129689; ' + state.chips.balance.toLocaleString("en-US") + '</b><span>Play chips</span></div>';
+  }
+  $("homeGrid").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-go]"); if (!b) return;
+    var go = b.dataset.go;
+    if (go === "settings") { settingsModal(); return; }
+    if (go === "timer") { showTab("tasks"); setTimerOpen(true); return; }
+    if (go === "pushups") { showTab("tasks"); if ($("pushBody") && $("pushBody").hidden) $("pushDrop").click(); if ($("pushPanel").scrollIntoView) $("pushPanel").scrollIntoView({ block: "start" }); return; }
+    if (go === "blackjack") { showTab("games"); if (window.PlayerHubGames && window.PlayerHubGames.openBlackjack) window.PlayerHubGames.openBlackjack(); return; }
+    if (go === "card-profile") { showTab("card"); return; }
+    showTab(go);
+  });
+  $("brandHome").addEventListener("click", function () { showTab("home"); });
+  setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && currentTab === "home") renderHome(); });
+  showTab("home");
 
   // Updates: check for a new version whenever the app comes back to the screen, and reload once it's installed
   // (but never in the middle of a blackjack hand or while typing a note).

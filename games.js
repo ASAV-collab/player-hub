@@ -405,6 +405,7 @@
     createTable: createTable,
     joinTable: joinTable,
     currentCode: function () { return TB.code; },
+    openBlackjack: function () { if (view === "lobby") view = "bj-menu"; render(); },
     busy: function () { return SP.phase === "play" || !!(TB.code && TB.table && TB.table.phase === "playing"); },
     _sp: SP, _tb: TB
   };

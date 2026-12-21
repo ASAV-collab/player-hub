@@ -159,6 +159,7 @@
     var dot = $("friendsDot"); if (!dot) return;
     var n = pendingIncoming().length + Object.keys(F.chats).filter(unread).length;
     dot.hidden = !n;
+    var hb = $("homeFriendsBadge"); if (hb) { hb.hidden = !n; hb.textContent = n > 9 ? "9+" : String(n); }
   }
 
   // ---------------- friend actions ----------------

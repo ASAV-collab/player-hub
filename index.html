@@ -15,12 +15,12 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img src="icon-192.png" alt="" width="30" height="30"><span>Player Hub</span></div>
+  <button class="brand" id="brandHome" type="button" aria-label="Home"><img src="icon-192.png" alt="" width="30" height="30"><span>Player Hub</span></button>
   <div class="topbtns">
     <button class="syncbtn" id="syncBtn" type="button">Sign In / Sync</button>
     <span class="syncpill" id="syncPill" hidden>Synced</span>
@@ -31,8 +31,25 @@
 </header>
 
 <main id="main">
+  <!-- ============ HOME ============ -->
+  <section class="view" id="view-home" aria-label="Home">
+    <div class="home-top"><div class="home-time" id="homeTime"></div><div class="home-date" id="homeDate"></div></div>
+    <div class="home-widget" id="homeWidget"></div>
+    <div class="home-grid" id="homeGrid">
+      <button class="app" type="button" data-go="card"><span class="app-ic ic-money">&#128176;</span><span class="app-nm">Money</span></button>
+      <button class="app" type="button" data-go="tasks"><span class="app-ic ic-tasks">&#9989;</span><span class="app-nm">Tasks</span></button>
+      <button class="app" type="button" data-go="timer"><span class="app-ic ic-timer">&#9201;&#65039;</span><span class="app-nm">Timer</span></button>
+      <button class="app" type="button" data-go="pushups"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Pushups</span></button>
+      <button class="app" type="button" data-go="cal"><span class="app-ic ic-cal"><span class="cal-mon" id="icMon">DEC</span><span class="cal-day" id="icDay">21</span></span><span class="app-nm">Calendar</span></button>
+      <button class="app" type="button" data-go="games"><span class="app-ic ic-games">&#127918;</span><span class="app-nm">Games</span></button>
+      <button class="app" type="button" data-go="blackjack"><span class="app-ic ic-bj">&#127183;</span><span class="app-nm">Blackjack</span></button>
+      <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
+      <button class="app" type="button" data-go="settings"><span class="app-ic ic-set">&#9881;&#65039;</span><span class="app-nm">Settings</span></button>
+    </div>
+  </section>
+
   <!-- ============ CARD & MONEY ============ -->
-  <section class="view" id="view-card" aria-label="Card and Money">
+  <section class="view" id="view-card" aria-label="Card and Money" hidden>
     <div class="pcard">
       <div class="pcard-top">
         <img class="avatar" src="icon-192.png" alt="" width="60" height="60">
@@ -190,8 +207,9 @@
 </main>
 
 <nav class="tabbar" aria-label="Main tabs">
-  <button class="tabbtn on" data-tab="card" type="button"><span class="ti">&#127183;</span><span>Card &amp; Money</span></button>
-  <button class="tabbtn" data-tab="tasks" type="button"><span class="ti">&#9201;&#65039;</span><span>Tasks &amp; Timer</span></button>
+  <button class="tabbtn" data-tab="home" type="button"><span class="ti">&#127968;</span><span>Home</span></button>
+  <button class="tabbtn" data-tab="card" type="button"><span class="ti">&#127183;</span><span>Money</span></button>
+  <button class="tabbtn" data-tab="tasks" type="button"><span class="ti">&#9201;&#65039;</span><span>Tasks</span></button>
   <button class="tabbtn" data-tab="cal" type="button"><span class="ti">&#128197;</span><span>Calendar</span></button>
   <button class="tabbtn" data-tab="games" type="button"><span class="ti">&#127918;</span><span>Games</span></button>
   <button class="tabbtn" data-tab="friends" type="button"><span class="ti">&#128101;</span><span>Friends</span><span class="tabdot" id="friendsDot" hidden></span></button>
@@ -236,10 +254,10 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script src="sync.js?v=5"></script>
-<script src="games.js?v=4"></script>
-<script src="friends.js?v=7"></script>
+<script src="games.js?v=5"></script>
+<script src="friends.js?v=8"></script>
 <script src="pushups.js?v=1"></script>
 </body>
 </html>
