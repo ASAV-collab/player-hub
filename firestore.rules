@@ -1,0 +1,89 @@
+rules_version = '2';
+// Player Hub database rules. Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function friendDoc(owner, other) { return /databases/$(database)/documents/users/$(owner)/friends/$(other); }
+    function isFriendOf(owner, other) { return exists(friendDoc(owner, other)) && get(friendDoc(owner, other)).data.status == 'friend'; }
+    function hasBlocked(owner, other) { return exists(friendDoc(owner, other)) && get(friendDoc(owner, other)).data.status == 'blocked'; }
+
+    // Each person's own synced data (tasks, money, notes, chips). Only they can read it, so nobody sees another person's email.
+    match /users/{uid} {
+      allow read, write: if signedIn() && me() == uid;
+      // Their own friend list
+      match /friends/{fid} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+    }
+
+    // Display name + friend code that friends can see (never email)
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['name', 'nameLower', 'code', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24;
+    }
+    match /friendCodes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == me() && request.resource.data.keys().hasOnly(['uid']);
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // Friend requests: only the two people involved can see them. Blocked people can't send one.
+    match /friendRequests/{rid} {
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.to is string && request.resource.data.to != me()
+        && rid == me() + '_' + request.resource.data.to
+        && request.resource.data.status == 'pending'
+        && !hasBlocked(request.resource.data.to, me());
+      allow update: if signedIn()
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to
+        && ((resource.data.to == me() && resource.data.status == 'pending' && request.resource.data.status in ['accepted', 'declined'])
+          || ((resource.data.from == me() || resource.data.to == me()) && request.resource.data.status == 'removed'));
+      allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+    }
+
+    // One-to-one chats: only the two members can read or write, and only while they are friends with each other.
+    match /chats/{cid} {
+      function chatMembers() { return get(/databases/$(database)/documents/chats/$(cid)).data.members; }
+      function bothFriends(m) { return isFriendOf(m[0], m[1]) && isFriendOf(m[1], m[0]); }
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.members is list && request.resource.data.members.size() == 2
+        && me() in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && cid == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && bothFriends(request.resource.data.members);
+      allow update: if signedIn()
+        && me() in resource.data.members
+        && request.resource.data.members == resource.data.members
+        && bothFriends(resource.data.members);
+      match /messages/{mid} {
+        allow read: if signedIn() && me() in chatMembers();
+        allow create: if signedIn()
+          && me() in chatMembers()
+          && bothFriends(chatMembers())
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'type', 'code'])
+          && request.resource.data.from == me()
+          && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+          && request.resource.data.type in ['text', 'invite'];
+      }
+    }
+
+    // Blackjack tables: anyone signed in with the code can view; only the host writes the table; each player writes only their own seat.
+    match /bjTables/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.host == me();
+      allow update: if signedIn() && resource.data.host == me() && request.resource.data.host == me();
+      allow delete: if signedIn() && resource.data.host == me();
+      match /seats/{uid} {
+        allow read: if signedIn();
+        allow write: if signedIn() && me() == uid;
+      }
+    }
+  }
+}

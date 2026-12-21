@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Player Hub</title>
-<meta name="description" content="Player card, multi-bank money, daily tasks with timer, and calendar notes.">
+<meta name="description" content="Player card, multi-bank money, daily tasks with timer, calendar notes, games and friends.">
 <meta name="theme-color" content="#0B0F17">
 <meta name="color-scheme" content="dark light">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -116,7 +116,7 @@
     </section>
 
     <section class="panel">
-      <div class="sec-head"><h2>Daily Tasks</h2><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div>
+      <div class="sec-head"><h2>Daily Tasks</h2><div class="headbtns"><button class="btn sm" id="addFolder" type="button">+ Folder</button><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div></div>
       <div class="day-summary" id="taskSummary">0 of 0 done today</div>
       <div class="tasks" id="tasks"></div>
       <div class="empty" id="tasksEmpty">No daily tasks yet.<br>Tap <b>+ Add Task</b> to add one, like <b>25 Pushups</b> or <b>Mountain Climbers</b>.</div>
@@ -159,12 +159,23 @@
       <div class="empty" id="savedEmpty">No saved notes yet.<br>Tap the &#9734; star on any note to pin it here.</div>
     </div>
   </section>
+  <!-- ============ GAMES ============ -->
+  <section class="view" id="view-games" aria-label="Games" hidden>
+    <div id="gamesRoot"></div>
+  </section>
+
+  <!-- ============ FRIENDS ============ -->
+  <section class="view" id="view-friends" aria-label="Friends" hidden>
+    <div id="friendsRoot"></div>
+  </section>
 </main>
 
 <nav class="tabbar" aria-label="Main tabs">
   <button class="tabbtn on" data-tab="card" type="button"><span class="ti">&#127183;</span><span>Card &amp; Money</span></button>
   <button class="tabbtn" data-tab="tasks" type="button"><span class="ti">&#9201;&#65039;</span><span>Tasks &amp; Timer</span></button>
   <button class="tabbtn" data-tab="cal" type="button"><span class="ti">&#128197;</span><span>Calendar</span></button>
+  <button class="tabbtn" data-tab="games" type="button"><span class="ti">&#127918;</span><span>Games</span></button>
+  <button class="tabbtn" data-tab="friends" type="button"><span class="ti">&#128101;</span><span>Friends</span><span class="tabdot" id="friendsDot" hidden></span></button>
 </nav>
 
 <div class="toast" id="toast" hidden></div>
@@ -206,7 +217,9 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=3"></script>
-<script src="sync.js?v=2"></script>
+<script src="app.js?v=4"></script>
+<script src="sync.js?v=3"></script>
+<script src="games.js?v=1"></script>
+<script src="friends.js?v=1"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@
   var lastPushed = "";
   var started = false;
   var mode = "signin";
+  var userFns = [];
 
   function clone(o) { return JSON.parse(JSON.stringify(o == null ? null : o)); }
   function num(x) { return typeof x === "number" && isFinite(x) ? x : 0; }
@@ -40,6 +41,8 @@
       banks: Array.isArray(st.banks) ? clone(st.banks) : [],
       goals: Array.isArray(st.goals) ? clone(st.goals) : [],
       tasks: Array.isArray(st.tasks) ? clone(st.tasks) : [],
+      folders: Array.isArray(st.folders) ? clone(st.folders) : [],
+      chips: { balance: st.chips && isFinite(Number(st.chips.balance)) ? Number(st.chips.balance) : 500, updatedAt: num(st.chips && st.chips.updatedAt), settled: (st.chips && st.chips.settled) || "" },
       done: st.done && typeof st.done === "object" ? clone(st.done) : {},
       doneAt: st.doneAt && typeof st.doneAt === "object" ? clone(st.doneAt) : {},
       days: st.days && typeof st.days === "object" ? clone(st.days) : {}
@@ -142,6 +145,8 @@
         banks: mergeList(local.data.banks, cloud.data.banks, "bank:", tombs, primaryIsCloud),
         goals: mergeList(local.data.goals, cloud.data.goals, "goal:", tombs, primaryIsCloud),
         tasks: mergeList(local.data.tasks, cloud.data.tasks, "task:", tombs, primaryIsCloud),
+        folders: mergeList(local.data.folders, cloud.data.folders, "folder:", tombs, primaryIsCloud),
+        chips: num(cloud.data.chips.updatedAt) > num(local.data.chips.updatedAt) ? cloud.data.chips : local.data.chips,
         done: dd.done, doneAt: dd.doneAt,
         days: mergeDays(local.data.days, cloud.data.days, tombs, primaryIsCloud)
       },
@@ -370,13 +375,18 @@
       lastPushed = "";
       if (user) { prepareForUser(user); renderAuthUI(); listen(); }
       else renderAuthUI();
+      userFns.forEach(function (fn) { try { fn(user); } catch (e) { console.warn(e); } });
     });
   }
 
   window.PlayerHubSync = {
     start: start,
     onLocalChange: function () { if (applying) return; if (user && ready) schedulePush(); },
-    _state: function () { return { uid: user && user.uid, ready: ready }; }
+    _state: function () { return { uid: user && user.uid, ready: ready }; },
+    // shared Firebase handles for the Games and Friends sections
+    fb: function () { return { db: db, user: user }; },
+    onUser: function (fn) { userFns.push(fn); if (auth) fn(user); },
+    openSignIn: function () { if (!auth) { app.toast("Sign in is unavailable right now (offline?)."); return; } openAuth("signin"); }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { start(); });
   else start();

@@ -16,7 +16,15 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], done: {}, days: {}, sound: true };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "" } };
+  }
+  // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
+  function seedFolders() {
+    return [
+      { id: "f-points", name: "Points", updatedAt: 1 },
+      { id: "f-workout", name: "Workout", updatedAt: 1 },
+      { id: "f-outdoors", name: "Outdoors", updatedAt: 1 }
+    ];
   }
   var state = fresh();
   function normalize(d) {
@@ -25,14 +33,24 @@
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
-    ["banks", "goals", "tasks"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    ["banks", "goals", "tasks", "folders"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    if (d.chips && typeof d.chips === "object") {
+      var cb = Number(d.chips.balance);
+      s.chips = { balance: isFinite(cb) ? Math.max(0, Math.floor(cb)) : 500, updatedAt: typeof d.chips.updatedAt === "number" ? d.chips.updatedAt : 0, settled: String(d.chips.settled || "") };
+    }
     if (d.done && typeof d.done === "object") s.done = d.done;
     if (d.days && typeof d.days === "object") s.days = d.days;
     if (typeof d.sound === "boolean") s.sound = d.sound;
     if (d.doneAt && typeof d.doneAt === "object") s.doneAt = d.doneAt;
     return s;
   }
-  function load() { try { var raw = localStorage.getItem(KEY); if (raw) state = normalize(JSON.parse(raw)); } catch (e) {} }
+  var justSeeded = false;
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) { var d = JSON.parse(raw); justSeeded = !!d && !Array.isArray(d.folders); state = normalize(d); }
+    } catch (e) {}
+  }
   // ---------- sync metadata (timestamps + deletion markers so cloud sync can merge safely) ----------
   var META_KEY = "player_hub_v1_meta";
   var metaCache = null;
@@ -56,14 +74,15 @@
     map["profile"] = JSON.stringify([st.profile.name || "", st.profile.subtitle || ""]);
     (st.banks || []).forEach(function (b) { map["bank:" + b.id] = JSON.stringify([b.name, b.balance]); });
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
-    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i]); });
+    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || ""]); });
+    (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n, i) { map["note:" + n.id] = JSON.stringify([k, n.text, n.color || 0, !!n.starred, i]); }); });
     return map;
   }
   function eachRecord(st, fn) {
     fn(st.profile, "profile");
-    ["banks", "goals", "tasks"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    ["banks", "goals", "tasks", "folders"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
   }
   // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
@@ -91,6 +110,14 @@
     if (window.PlayerHubSync) { try { window.PlayerHubSync.onLocalChange(); } catch (e) {} }
   }
   load();
+  // first run with folders: put existing pushups tasks in Workout, and don't count the starter folders as new edits
+  if (justSeeded) {
+    var moved = false;
+    state.tasks.forEach(function (x) { if (!x.folder && /push[\s-]?ups?/i.test(x.title || "")) { x.folder = "f-workout"; moved = true; } });
+    var sm = getMeta();
+    if (Object.keys(sm.shadow).length) { state.folders.forEach(function (f, i) { sm.shadow["folder:" + f.id] = JSON.stringify([f.name, i]); }); saveMeta(); }
+    if (moved) save(); else { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  }
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -129,12 +156,14 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["card", "tasks", "cal"].forEach(function (t) { $("view-" + t).hidden = t !== tab; });
+    ["card", "tasks", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
     Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
     window.scrollTo(0, 0);
     if (tab === "card") renderCard();
     if (tab === "tasks") renderTasks();
     if (tab === "cal") { renderCalendar(); renderDay(); }
+    if (tab === "games" && window.PlayerHubGames) window.PlayerHubGames.show();
+    if (tab === "friends" && window.PlayerHubFriends) window.PlayerHubFriends.show();
   }
   Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.addEventListener("click", function () { showTab(b.dataset.tab); }); });
 
@@ -309,22 +338,48 @@
 
   // ---------- DAILY TASKS ----------
   function fmtDur(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + pad(sec % 60); }
+  var FOLDERS_CLOSED_KEY = "player_hub_folders_closed";
+  function closedFolders() { try { return JSON.parse(localStorage.getItem(FOLDERS_CLOSED_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function setFolderClosed(id, closed) { var c = closedFolders(); if (closed) c[id] = 1; else delete c[id]; try { localStorage.setItem(FOLDERS_CLOSED_KEY, JSON.stringify(c)); } catch (e) {} }
+  function folderOf(x) { var f = x.folder || ""; return state.folders.some(function (g) { return g.id === f; }) ? f : ""; }
   function renderTasks() {
+    var t = todayKey(), closed = closedFolders();
+    var groups = state.folders.map(function (f) { return { id: f.id, name: f.name, real: true }; });
+    groups.push({ id: "", name: "Unsorted", real: false });
+    $("tasks").innerHTML = groups.map(function (g) {
+      var items = state.tasks.filter(function (x) { return folderOf(x) === g.id; });
+      if (!g.real && !items.length) return "";
+      var dn = items.filter(function (x) { return isDone(x.id, t); }).length;
+      var open = !closed[g.id || "_unsorted"];
+      return '<div class="folder" data-fid="' + esc(g.id) + '">' +
+        '<div class="fhead"><button class="ftoggle" type="button" data-fact="toggle" aria-expanded="' + open + '">' +
+        '<span class="fname">&#128193; ' + esc(g.name) + '</span><span class="fcount">' + dn + "/" + items.length + '</span><span class="td-caret" aria-hidden="true">&#9662;</span></button>' +
+        (g.real ? '<button class="rbtn" type="button" data-fact="edit" aria-label="Rename or delete folder">&#9998;&#65039;</button>' : "") + "</div>" +
+        '<div class="fbody"' + (open ? "" : " hidden") + ">" +
+        (items.length ? items.map(taskRow).join("") : '<div class="fempty">No tasks in this folder yet.</div>') + "</div></div>";
+    }).join("");
+    $("tasksEmpty").hidden = state.tasks.length > 0;
+    $("taskSummary").textContent = doneTodayCount() + " of " + state.tasks.length + " done today  \u00B7  " + streak() + "-day streak";
+  }
+  function taskRow(x) {
     var t = todayKey();
-    $("tasks").innerHTML = state.tasks.map(function (x) {
-      var done = isDone(x.id, t);
-      var timed = x.type === "timed";
+    var done = isDone(x.id, t);
+    var timed = x.type === "timed";
       return '<div class="row task' + (done ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
         '<button class="cbox" type="button" data-act="toggle" aria-label="' + (done ? "Uncheck for today" : "Check off for today") + '">' + (done ? CK : UN) + '</button>' +
         '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (done ? " &middot; Done today" : "") + '</div></div>' +
         (timed ? '<button class="tbtn-start" type="button" data-act="timer">&#9654; Timer</button>' : "") +
         '<button class="rbtn" type="button" data-act="edit" aria-label="Edit task">&#9998;&#65039;</button>' +
         '<button class="rbtn" type="button" data-act="del" aria-label="Delete task">&#128465;&#65039;</button></div>';
-    }).join("");
-    $("tasksEmpty").hidden = state.tasks.length > 0;
-    $("taskSummary").textContent = doneTodayCount() + " of " + state.tasks.length + " done today  \u00B7  " + streak() + "-day streak";
   }
   $("tasks").addEventListener("click", function (e) {
+    var fb = e.target.closest("[data-fact]");
+    if (fb) {
+      var fid = fb.closest(".folder").dataset.fid;
+      if (fb.dataset.fact === "toggle") { var body = fb.closest(".folder").querySelector(".fbody"); var willOpen = body.hidden; body.hidden = !willOpen; fb.setAttribute("aria-expanded", String(willOpen)); setFolderClosed(fid || "_unsorted", !willOpen); }
+      if (fb.dataset.fact === "edit") folderModal(fid);
+      return;
+    }
     var btn = e.target.closest("[data-act]"); if (!btn) return;
     var row = btn.closest(".row"), x = state.tasks.filter(function (y) { return y.id === row.dataset.id; })[0]; if (!x) return;
     var act = btn.dataset.act, t = todayKey();
@@ -340,12 +395,45 @@
     }
   });
   $("addTask").addEventListener("click", function () { taskModal(null); });
-  function taskModal(id) {
+  $("addFolder").addEventListener("click", function () { folderModal(null); });
+  function folderModal(id) {
+    var f = id ? state.folders.filter(function (g) { return g.id === id; })[0] : null;
+    var count = f ? state.tasks.filter(function (x) { return folderOf(x) === f.id; }).length : 0;
+    openModal(f ? "Edit Folder" : "New Folder",
+      '<label class="fld"><span>Folder name</span><input id="fName" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Workout" value="' + esc(f ? f.name : "") + '"></label>' +
+      '<p class="err" id="fErr" hidden>Please enter a folder name.</p>' +
+      '<div class="m-actions"><button class="btn" id="fCancel" type="button">Cancel</button><button class="btn primary" id="fSave" type="button">Save</button></div>' +
+      (f ? '<div class="danger-zone"><button class="btn danger wide" id="fDel" type="button">Delete Folder</button>' +
+        '<div id="fDelAsk" hidden><p class="modalsub" style="margin-top:10px">Delete "' + esc(f.name) + '"? Its ' + count + " task" + (count === 1 ? "" : "s") + ' will move to Unsorted. No tasks are deleted.</p>' +
+        '<div class="m-actions"><button class="btn" id="fDelNo" type="button">Keep</button><button class="btn danger-solid" id="fDelYes" type="button">Delete Folder</button></div></div></div>' : ""), function (m) {
+      m.querySelector("#fCancel").onclick = closeModal;
+      m.querySelector("#fSave").onclick = function () {
+        var name = m.querySelector("#fName").value.trim();
+        if (!name) { m.querySelector("#fErr").hidden = false; return; }
+        if (f) f.name = name; else state.folders.push({ id: "f-" + uid(), name: name });
+        save(); closeModal(); renderTasks();
+      };
+      m.querySelector("#fName").addEventListener("keydown", function (e) { if (e.key === "Enter") m.querySelector("#fSave").click(); });
+      if (f) {
+        m.querySelector("#fDel").onclick = function () { m.querySelector("#fDel").hidden = true; m.querySelector("#fDelAsk").hidden = false; };
+        m.querySelector("#fDelNo").onclick = function () { m.querySelector("#fDel").hidden = false; m.querySelector("#fDelAsk").hidden = true; };
+        m.querySelector("#fDelYes").onclick = function () {
+          state.tasks.forEach(function (x) { if (x.folder === f.id) x.folder = ""; });
+          state.folders = state.folders.filter(function (g) { return g.id !== f.id; });
+          save(); closeModal(); renderTasks(); toast("Folder deleted \u2014 its tasks are in Unsorted");
+        };
+      }
+    });
+  }
+  function taskModal(id, presetFolder) {
     var x = id ? state.tasks.filter(function (y) { return y.id === id; })[0] : null;
     var type = x ? x.type : "check";
     var dm = x && x.type === "timed" ? Math.floor(x.duration / 60) : 1, ds = x && x.type === "timed" ? x.duration % 60 : 0;
+    var curFolder = x ? folderOf(x) : (presetFolder || "");
+    var folderOpts = '<option value="">Unsorted</option>' + state.folders.map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === curFolder ? " selected" : "") + ">" + esc(f.name) + "</option>"; }).join("");
     openModal(x ? "Edit Task" : "Add Daily Task",
       '<label class="fld"><span>Task</span><input id="tTitle" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 25 Pushups or Mountain Climbers" value="' + esc(x ? x.title : "") + '"></label>' +
+      '<label class="fld"><span>Folder</span><select id="tFolder" class="sel">' + folderOpts + "</select></label>" +
       '<div class="fld"><span>Type</span><div class="opts"><button type="button" class="opt' + (type === "check" ? " on" : "") + '" data-type="check">&#9745; Check-off<small>Reps / habit</small></button>' +
       '<button type="button" class="opt' + (type === "timed" ? " on" : "") + '" data-type="timed">&#9201;&#65039; Timed<small>Has a timer</small></button></div></div>' +
       '<div class="fld" id="tDurWrap"' + (type === "timed" ? "" : " hidden") + '><span>Duration</span><div class="dur"><label>Minutes<input id="tMin" type="number" inputmode="numeric" min="0" max="999" value="' + dm + '"></label><label>Seconds<input id="tSec" type="number" inputmode="numeric" min="0" max="59" value="' + ds + '"></label></div></div>' +
@@ -365,7 +453,8 @@
           dur = (parseInt(m.querySelector("#tMin").value, 10) || 0) * 60 + (parseInt(m.querySelector("#tSec").value, 10) || 0);
           if (dur <= 0) return err("Please set a duration longer than 0 seconds.");
         }
-        if (x) { x.title = title; x.type = type; x.duration = dur; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur });
+        var folder = m.querySelector("#tFolder").value;
+        if (x) { x.title = title; x.type = type; x.duration = dur; x.folder = folder; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur, folder: folder });
         save(); closeModal(); renderTasks();
       };
     });
@@ -772,6 +861,7 @@
     saveMeta: saveMeta,
     applyState: function (next) {
       var theme = state.theme, sound = state.sound;
+      if (next && typeof next === "object" && !Array.isArray(next.folders)) next.folders = [];
       state = normalize(next);
       state.theme = theme; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
@@ -801,8 +891,21 @@
         return;
       }
       renderAll();
+      if (window.PlayerHubGames) { try { window.PlayerHubGames.refresh(); } catch (e) {} }
     },
-    toast: toast
+    toast: toast,
+    esc: esc,
+    showTab: showTab,
+    profileName: function () { return state.profile.name || ""; },
+    getChips: function () { return state.chips.balance; },
+    chipsSettled: function () { return state.chips.settled || ""; },
+    // play chips only (never real money); the latest change wins when syncing
+    setChips: function (balance, settled) {
+      state.chips.balance = Math.max(0, Math.floor(Number(balance) || 0));
+      if (settled != null) state.chips.settled = String(settled);
+      state.chips.updatedAt = Date.now();
+      save();
+    }
   };
   window.addEventListener("resize", fitTotal);
   applyTheme();
