@@ -393,6 +393,7 @@
     createTable: createTable,
     joinTable: joinTable,
     currentCode: function () { return TB.code; },
+    busy: function () { return SP.phase === "play" || !!(TB.code && TB.table && TB.table.phase === "playing"); },
     _sp: SP, _tb: TB
   };
   if (document.getElementById("gamesRoot")) start(); else document.addEventListener("DOMContentLoaded", start);

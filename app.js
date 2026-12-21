@@ -913,7 +913,22 @@
   renderAll();
   showTab("card");
 
+  // Updates: check for a new version whenever the app comes back to the screen, and reload once it's installed
+  // (but never in the middle of a blackjack hand or while typing a note).
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    var hadController = !!navigator.serviceWorker.controller, needReload = false, reloaded = false;
+    var safeToReload = function () {
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT")) return false;
+      return !(window.PlayerHubGames && window.PlayerHubGames.busy && window.PlayerHubGames.busy());
+    };
+    var tryReload = function () { if (needReload && !reloaded && safeToReload()) { reloaded = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (!hadController) { hadController = true; return; } needReload = true; tryReload(); });
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) { reg.update().catch(function () {}); tryReload(); } });
+        setInterval(function () { reg.update().catch(function () {}); }, 30 * 60 * 1000);
+      }).catch(function () {});
+    });
   }
 })();

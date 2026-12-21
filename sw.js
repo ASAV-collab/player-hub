@@ -1,5 +1,5 @@
-var CACHE = "player-hub-v6";
-var FILES = ["./", "index.html", "styles.css?v=4", "app.js?v=4", "sync.js?v=3", "games.js?v=1", "friends.js?v=2", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
+var CACHE = "player-hub-v7";
+var FILES = ["./", "index.html", "styles.css?v=5", "app.js?v=5", "sync.js?v=4", "games.js?v=2", "friends.js?v=3", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.concat(["https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"].map(function (u) { return new Request(u, { mode: "no-cors" }); }))).catch(function () { return c.addAll(FILES); }); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf("player-hub-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener("fetch", function (e) {
@@ -9,6 +9,14 @@ self.addEventListener("fetch", function (e) {
     if (url.hostname === "www.gstatic.com") {
       e.respondWith(caches.match(e.request).then(function (m) { return m || fetch(e.request).then(function (r) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); return r; }); }));
     }
+    return;
+  }
+  // The page itself always comes from the network first (so updates show right away); the saved copy is only for offline.
+  if (e.request.mode === "navigate" || url.pathname.slice(-1) === "/" || /\/index\.html$/.test(url.pathname)) {
+    e.respondWith(fetch(url.href, { cache: "no-cache", credentials: "same-origin" }).then(function (r) {
+      if (r && r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put("index.html", copy); }); }
+      return r;
+    }).catch(function () { return caches.match("index.html").then(function (m) { return m || caches.match("./"); }); }));
     return;
   }
   e.respondWith(caches.match(e.request, { ignoreSearch: false }).then(function (m) {
