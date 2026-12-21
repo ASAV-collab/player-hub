@@ -516,3 +516,19 @@ body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
 .fsheet.editing .fsheet-grid .app:not(.dragging) .app-ic{animation:wiggle .28s ease-in-out infinite alternate}
 .fsheet .app-del{display:none}
 .fsheet.editing .app-del{display:block}
+
+/* Calculator */
+.ic-calc{background:#1C1C1E}
+.calc-ic{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:34px;height:34px}
+.calc-ic i{border-radius:50%;background:#A5A5A5}
+.calc-ic i.o{background:#FF9F0A}
+.calc{max-width:400px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-top:8px}
+.calc-disp{text-align:right;font-size:72px;font-weight:300;line-height:1.1;padding:20px 8px 6px;min-height:100px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.ck{aspect-ratio:1;border-radius:50%;background:#333333;color:#fff;font-size:30px;font-weight:500}
+html[data-theme="light"] .ck{background:#E5E5EA;color:#111}
+.ck:active{filter:brightness(1.35)}
+.ck.fn{background:#A5A5A5;color:#111;font-size:24px}
+.ck.op{background:#FF9F0A;color:#fff;font-size:34px}
+.ck.op.on{background:#fff;color:#FF9F0A}
+.ck.zero{grid-column:span 2;aspect-ratio:auto;border-radius:999px;text-align:left;padding-left:30px}

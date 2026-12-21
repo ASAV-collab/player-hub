@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -44,6 +44,7 @@
       <button class="app" type="button" data-go="workout"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Workout</span></button>
       <button class="app" type="button" data-go="cal"><span class="app-ic ic-cal"><span class="cal-mon" id="icMon">DEC</span><span class="cal-day" id="icDay">21</span></span><span class="app-nm">Calendar</span></button>
       <button class="app" type="button" data-go="weather"><span class="app-ic ic-wx">&#9925;</span><span class="app-nm">Weather</span></button>
+      <button class="app" type="button" data-go="calc"><span class="app-ic ic-calc"><span class="calc-ic"><i></i><i></i><i></i><i class="o"></i></span></span><span class="app-nm">Calculator</span></button>
       <button class="app" type="button" data-go="games"><span class="app-ic ic-games">&#127918;</span><span class="app-nm">Games</span></button>
       <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
       <button class="app" type="button" data-go="settings"><span class="app-ic ic-set">&#9881;&#65039;</span><span class="app-nm">Settings</span></button>
@@ -210,6 +211,27 @@
     <div id="weatherRoot"></div>
   </section>
 
+  <!-- ============ CALCULATOR ============ -->
+  <section class="view" id="view-calc" aria-label="Calculator" hidden>
+    <div class="calc">
+      <div class="calc-disp" id="calcDisp" aria-live="polite">0</div>
+      <div class="calc-keys" id="calcKeys">
+        <button type="button" class="ck fn" data-k="clear" id="calcClear">AC</button>
+        <button type="button" class="ck fn" data-k="neg">&#43;/&#8722;</button>
+        <button type="button" class="ck fn" data-k="pct">%</button>
+        <button type="button" class="ck op" data-k="/">&#247;</button>
+        <button type="button" class="ck" data-k="7">7</button><button type="button" class="ck" data-k="8">8</button><button type="button" class="ck" data-k="9">9</button>
+        <button type="button" class="ck op" data-k="*">&#215;</button>
+        <button type="button" class="ck" data-k="4">4</button><button type="button" class="ck" data-k="5">5</button><button type="button" class="ck" data-k="6">6</button>
+        <button type="button" class="ck op" data-k="-">&#8722;</button>
+        <button type="button" class="ck" data-k="1">1</button><button type="button" class="ck" data-k="2">2</button><button type="button" class="ck" data-k="3">3</button>
+        <button type="button" class="ck op" data-k="+">+</button>
+        <button type="button" class="ck zero" data-k="0">0</button><button type="button" class="ck" data-k=".">.</button>
+        <button type="button" class="ck op" data-k="=">=</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ GAMES ============ -->
   <section class="view" id="view-games" aria-label="Games" hidden>
     <div id="gamesRoot"></div>
@@ -270,12 +292,13 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 <script src="sync.js?v=9"></script>
 <script src="games.js?v=5"></script>
 <script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>
 <script src="weather.js?v=3"></script>
 <script src="notify.js?v=1"></script>
+<script src="calc.js?v=1"></script>
 </body>
 </html>

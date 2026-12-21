@@ -163,11 +163,11 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "workout", "cal", "weather", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
 
     document.body.classList.toggle("at-home", tab === "home");
     if (tab !== "home") homeEditOff();
-    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
@@ -964,10 +964,15 @@
   stampInit();
   renderAll();
   // ---------- HOME (app icons) ----------
+  function tickClock() {
+    var now = new Date();
+    $("homeTime").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    $("homeDate").textContent = DAYS[now.getDay()] + ", " + MONTHS[now.getMonth()] + " " + now.getDate() + ", " + now.getFullYear();
+  }
+  setInterval(function () { if (currentTab === "home" && !document.hidden) tickClock(); }, 1000);
   function renderHome() {
     var now = new Date();
-    $("homeTime").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    $("homeDate").textContent = DAYS[now.getDay()] + ", " + MONTHS[now.getMonth()] + " " + now.getDate();
+    tickClock();
     var calIc = (BUILTIN || {})["b:cal"]; // may be inside a folder, so look it up on the icon itself
     if (calIc) { calIc.querySelector(".cal-mon").textContent = DAYS[now.getDay()].slice(0, 3).toUpperCase(); calIc.querySelector(".cal-day").textContent = String(now.getDate()); }
     var dn = doneTodayCount(), tot = state.tasks.length;
