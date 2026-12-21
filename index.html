@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -223,6 +223,15 @@
 
 
 <div class="toast" id="toast" hidden></div>
+<!-- Home screen folder -->
+<div class="fsheet-scrim" id="folderScrim" hidden></div>
+<div class="fsheet" id="folderSheet" role="dialog" aria-modal="true" aria-label="Folder" hidden>
+  <div class="fsheet-panel">
+    <div class="fsheet-head"><input id="folderName" class="fsheet-name" type="text" maxlength="20" aria-label="Folder name"><button class="iconbtn small" id="folderClose" type="button" aria-label="Close folder">&#215;</button></div>
+    <div class="home-grid fsheet-grid" id="folderGrid"></div>
+    <p class="fsheet-hint">While icons wiggle, drag an app out of this box to take it out of the folder.</p>
+  </div>
+</div>
 <div class="scrim" id="scrim" hidden></div>
 
 <!-- Generic modal -->
@@ -261,8 +270,8 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=18"></script>
-<script src="sync.js?v=8"></script>
+<script src="app.js?v=19"></script>
+<script src="sync.js?v=9"></script>
 <script src="games.js?v=5"></script>
 <script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>

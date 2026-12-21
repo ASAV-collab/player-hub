@@ -42,7 +42,7 @@
       goals: Array.isArray(st.goals) ? clone(st.goals) : [],
       tasks: Array.isArray(st.tasks) ? clone(st.tasks) : [],
       folders: Array.isArray(st.folders) ? clone(st.folders) : [],
-      homeOrder: { order: st.homeOrder && Array.isArray(st.homeOrder.order) ? st.homeOrder.order.slice() : [], updatedAt: num(st.homeOrder && st.homeOrder.updatedAt) },
+      homeOrder: { order: st.homeOrder && Array.isArray(st.homeOrder.order) ? st.homeOrder.order.slice() : [], folders: st.homeOrder && st.homeOrder.folders && typeof st.homeOrder.folders === "object" ? clone(st.homeOrder.folders) : {}, updatedAt: num(st.homeOrder && st.homeOrder.updatedAt) },
       places: Array.isArray(st.places) ? clone(st.places) : [],
       links: Array.isArray(st.links) ? clone(st.links).map(function (l) { delete l.iconTried; return l; }) : [],
       chips: { balance: st.chips && isFinite(Number(st.chips.balance)) ? Number(st.chips.balance) : 500, updatedAt: num(st.chips && st.chips.updatedAt), settled: (st.chips && st.chips.settled) || "", lastDaily: (st.chips && st.chips.lastDaily) || "" },
