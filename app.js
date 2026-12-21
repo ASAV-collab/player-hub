@@ -1,0 +1,778 @@
+(function () {
+  "use strict";
+  var KEY = "player_hub_v1";
+  var $ = function (id) { return document.getElementById(id); };
+  var UN = "\u2610", CK = "\u2705";
+  var COLORS = [
+    { name: "Yellow", dot: "#FFD84D", body: "#FFF7B2", head: "#F2E274", ink: "#222222" },
+    { name: "Blue",   dot: "#60A5FA", body: "#CFE8FF", head: "#9ECDF7", ink: "#1B2A3A" },
+    { name: "Green",  dot: "#4ADE80", body: "#D4F5C9", head: "#AEE39E", ink: "#1B2E1B" },
+    { name: "Pink",   dot: "#F472B6", body: "#FFD6E7", head: "#F7B0CE", ink: "#3A1B2A" },
+    { name: "Purple", dot: "#C084FC", body: "#E5D4FF", head: "#CAAEF7", ink: "#261B3A" },
+    { name: "Orange", dot: "#FB923C", body: "#FFE0C2", head: "#FDBA74", ink: "#3A2410" }
+  ];
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+  // ---------- state ----------
+  function fresh() {
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], done: {}, days: {}, sound: true };
+  }
+  var state = fresh();
+  function normalize(d) {
+    var s = fresh();
+    if (!d || typeof d !== "object") return s;
+    if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
+    if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
+    ["banks", "goals", "tasks"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    if (d.done && typeof d.done === "object") s.done = d.done;
+    if (d.days && typeof d.days === "object") s.days = d.days;
+    if (typeof d.sound === "boolean") s.sound = d.sound;
+    if (d.doneAt && typeof d.doneAt === "object") s.doneAt = d.doneAt;
+    return s;
+  }
+  function load() { try { var raw = localStorage.getItem(KEY); if (raw) state = normalize(JSON.parse(raw)); } catch (e) {} }
+  // ---------- sync metadata (timestamps + deletion markers so cloud sync can merge safely) ----------
+  var META_KEY = "player_hub_v1_meta";
+  var metaCache = null;
+  function getMeta() {
+    if (metaCache) return metaCache;
+    var m = {};
+    try { m = JSON.parse(localStorage.getItem(META_KEY) || "{}") || {}; } catch (e) { m = {}; }
+    ["tombs", "merged", "stash", "shadow"].forEach(function (k) { m[k] = m[k] && typeof m[k] === "object" ? m[k] : {}; });
+    metaCache = m;
+    return m;
+  }
+  function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(getMeta())); } catch (e) {} }
+  function addTomb(key, t) {
+    var m = getMeta();
+    m.tombs[key] = Math.max(m.tombs[key] || 0, t || Date.now());
+    var ks = Object.keys(m.tombs);
+    if (ks.length > 1500) { ks.sort(function (a, b) { return m.tombs[a] - m.tombs[b]; }); ks.slice(0, ks.length - 1500).forEach(function (k) { delete m.tombs[k]; }); }
+  }
+  function recordMap(st) {
+    var map = {};
+    map["profile"] = JSON.stringify([st.profile.name || "", st.profile.subtitle || ""]);
+    (st.banks || []).forEach(function (b) { map["bank:" + b.id] = JSON.stringify([b.name, b.balance]); });
+    (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
+    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i]); });
+    Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
+    Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n, i) { map["note:" + n.id] = JSON.stringify([k, n.text, n.color || 0, !!n.starred, i]); }); });
+    return map;
+  }
+  function eachRecord(st, fn) {
+    fn(st.profile, "profile");
+    ["banks", "goals", "tasks"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
+  }
+  // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
+  function stampChanges() {
+    var m = getMeta(), now = Date.now();
+    var cur = recordMap(state), prev = m.shadow || {};
+    var byKey = {};
+    eachRecord(state, function (obj, key) { byKey[key] = obj; if (!obj.updatedAt) obj.updatedAt = now; });
+    if (!state.doneAt || typeof state.doneAt !== "object") state.doneAt = {};
+    Object.keys(cur).forEach(function (k) {
+      if (prev[k] !== cur[k]) {
+        if (byKey[k]) byKey[k].updatedAt = now;
+        else if (k.indexOf("done:") === 0) state.doneAt[k] = now;
+      }
+    });
+    Object.keys(prev).forEach(function (k) { if (!(k in cur)) addTomb(k, now); });
+    Object.keys(state.doneAt).forEach(function (k) { if (!(k in cur)) delete state.doneAt[k]; });
+    m.shadow = cur;
+    saveMeta();
+  }
+  function stampInit() { var m = getMeta(); if (!Object.keys(m.shadow).length) { m.shadow = recordMap(state); saveMeta(); } }
+  function save() {
+    stampChanges();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast("Could not save (storage full?)"); }
+    if (window.PlayerHubSync) { try { window.PlayerHubSync.onLocalChange(); } catch (e) {} }
+  }
+  load();
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function dateOf(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function todayKey() { return keyOf(new Date()); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function money(n) {
+    n = Number(n) || 0;
+    var s = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? "-$" : "$") + s;
+  }
+  function parseMoney(str) {
+    if (str == null) return NaN;
+    var t = String(str).replace(/[$,\s]/g, "");
+    if (t === "" || t === "-" || t === ".") return NaN;
+    var n = Number(t);
+    return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+  }
+  var toastT;
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+
+  // ---------- theme ----------
+  function applyTheme() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    $("themeBtn").innerHTML = state.theme === "dark" ? "&#9728;&#65039;" : "&#127769;";
+    $("themeBtn").setAttribute("aria-label", state.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", state.theme === "dark" ? "#0B0F17" : "#F2F4F8");
+  }
+  function toggleTheme() { state.theme = state.theme === "dark" ? "light" : "dark"; save(); applyTheme(); renderSettingsIfOpen(); }
+
+  // ---------- tabs ----------
+  var currentTab = "card";
+  function showTab(tab) {
+    currentTab = tab;
+    ["card", "tasks", "cal"].forEach(function (t) { $("view-" + t).hidden = t !== tab; });
+    Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
+    window.scrollTo(0, 0);
+    if (tab === "card") renderCard();
+    if (tab === "tasks") renderTasks();
+    if (tab === "cal") { renderCalendar(); renderDay(); }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.addEventListener("click", function () { showTab(b.dataset.tab); }); });
+
+  // ---------- modal ----------
+  var modalOpen = null;
+  function openModal(title, html, onMount) {
+    $("modalTitle").textContent = title;
+    $("modalBody").innerHTML = html;
+    $("modal").hidden = false; $("scrim").hidden = false;
+    modalOpen = title;
+    if (onMount) onMount($("modalBody"));
+    var first = $("modalBody").querySelector("input");
+    if (first && window.matchMedia("(min-width: 800px)").matches) first.focus();
+  }
+  function closeModal() { $("modal").hidden = true; $("scrim").hidden = true; $("modalBody").innerHTML = ""; modalOpen = null; }
+  $("modalClose").addEventListener("click", closeModal);
+  $("scrim").addEventListener("click", closeModal);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modalOpen) closeModal(); });
+
+  // ---------- completions / streak ----------
+  function doneList(k) { return Array.isArray(state.done[k]) ? state.done[k] : []; }
+  function isDone(taskId, k) { return doneList(k).indexOf(taskId) >= 0; }
+  function setDone(taskId, k, val) {
+    var l = doneList(k).slice();
+    var i = l.indexOf(taskId);
+    if (val && i < 0) l.push(taskId);
+    if (!val && i >= 0) l.splice(i, 1);
+    if (l.length) state.done[k] = l; else delete state.done[k];
+    save();
+  }
+  function dayHasDone(k) { return doneList(k).length > 0; }
+  function streak() {
+    var d = new Date();
+    if (!dayHasDone(keyOf(d))) d.setDate(d.getDate() - 1);
+    var n = 0;
+    while (dayHasDone(keyOf(d)) && n < 10000) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function doneTodayCount() {
+    var t = todayKey();
+    return state.tasks.filter(function (x) { return isDone(x.id, t); }).length;
+  }
+
+  // ---------- CARD & MONEY ----------
+  function renderCard() {
+    $("pName").textContent = state.profile.name || "Your Name";
+    $("pSub").textContent = state.profile.subtitle || "Tap Edit to add a title";
+    $("statTasks").textContent = doneTodayCount() + "/" + state.tasks.length;
+    $("statStreak").innerHTML = "&#128293; " + streak();
+    var gd = state.goals.filter(function (g) { return g.done; }).length;
+    $("statGoals").textContent = gd + "/" + state.goals.length;
+    renderBanks(); renderGoals();
+  }
+  function totalBalance() { return state.banks.reduce(function (a, b) { return a + (Number(b.balance) || 0); }, 0); }
+  function fitTotal() {
+    var el = $("totalAmt");
+    el.style.fontSize = "";
+    var base = parseFloat(getComputedStyle(el).fontSize);
+    var size = base, guard = 0;
+    while (el.scrollWidth > el.clientWidth + 1 && size > 14 && guard++ < 40) { size -= 1; el.style.fontSize = size + "px"; }
+  }
+  function renderBanks() {
+    var box = $("banks");
+    $("totalAmt").textContent = money(totalBalance());
+    $("totalSub").textContent = state.banks.length + (state.banks.length === 1 ? " account" : " accounts");
+    fitTotal();
+    box.innerHTML = state.banks.map(function (b) {
+      var bal = Number(b.balance) || 0;
+      return '<button class="bank" type="button" data-id="' + esc(b.id) + '"><span class="bico">&#127974;</span>' +
+        '<span class="bbody"><span class="bname" style="display:block">' + esc(b.name || "Account") + '</span><span class="bhint">Tap to edit</span></span>' +
+        '<span class="bamt' + (bal < 0 ? " neg" : "") + '">' + money(bal) + '</span></button>';
+    }).join("");
+    $("banksEmpty").hidden = state.banks.length > 0;
+  }
+  $("banks").addEventListener("click", function (e) { var b = e.target.closest(".bank"); if (b) bankModal(b.dataset.id); });
+  $("addBank").addEventListener("click", function () { bankModal(null); });
+
+  function bankModal(id) {
+    var bank = id ? state.banks.filter(function (b) { return b.id === id; })[0] : null;
+    var html = '<label class="fld"><span>Bank / Account Name</span><input id="bName" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Checking, Savings, Cash" value="' + esc(bank ? bank.name : "") + '"></label>' +
+      '<label class="fld"><span>Balance</span><div class="money-in"><b>$</b><input id="bBal" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="' + (bank ? (Number(bank.balance) || 0).toFixed(2) : "") + '"></div></label>' +
+      (bank ? '<div class="adjust"><button type="button" data-adj="add">+ Add $</button><button type="button" data-adj="sub">- Subtract $</button></div>' : "") +
+      '<p class="err" id="bErr" hidden></p>' +
+      '<div class="m-actions"><button class="btn" id="bCancel" type="button">Cancel</button><button class="btn primary" id="bSave" type="button">Save</button></div>' +
+      (bank ? '<div class="danger-zone"><button class="btn danger wide" id="bDel" type="button">Delete Account</button><div class="m-actions" id="bDelAsk" hidden><button class="btn" id="bDelNo" type="button">Keep</button><button class="btn danger-solid" id="bDelYes" type="button">Yes, Delete</button></div></div>' : "");
+    openModal(bank ? "Edit Account" : "Add Bank / Account", html, function (m) {
+      var err = function (t) { m.querySelector("#bErr").textContent = t; m.querySelector("#bErr").hidden = !t; };
+      m.querySelector("#bCancel").onclick = closeModal;
+      m.querySelector("#bSave").onclick = function () {
+        var name = m.querySelector("#bName").value.trim();
+        var raw = m.querySelector("#bBal").value;
+        var bal = raw.trim() === "" ? 0 : parseMoney(raw);
+        if (!name) return err("Please enter a bank or account name.");
+        if (isNaN(bal)) return err("Please enter a number for the balance.");
+        if (bank) { bank.name = name; bank.balance = bal; } else state.banks.push({ id: uid(), name: name, balance: bal });
+        save(); closeModal(); renderCard(); toast("Saved " + name);
+      };
+      m.querySelector("#bBal").addEventListener("keydown", function (e) { if (e.key === "Enter") m.querySelector("#bSave").click(); });
+      if (bank) {
+        Array.prototype.forEach.call(m.querySelectorAll("[data-adj]"), function (btn) {
+          btn.onclick = function () {
+            var add = btn.dataset.adj === "add";
+            var v = prompt((add ? "Add how much to " : "Subtract how much from ") + bank.name + "? (e.g. 25.50)");
+            if (v == null) return;
+            var n = parseMoney(v);
+            if (isNaN(n)) return toast("Please enter a number");
+            var cur = parseMoney(m.querySelector("#bBal").value); if (isNaN(cur)) cur = Number(bank.balance) || 0;
+            m.querySelector("#bBal").value = (Math.round((cur + (add ? n : -n)) * 100) / 100).toFixed(2);
+          };
+        });
+        m.querySelector("#bDel").onclick = function () { m.querySelector("#bDel").hidden = true; m.querySelector("#bDelAsk").hidden = false; };
+        m.querySelector("#bDelNo").onclick = function () { m.querySelector("#bDel").hidden = false; m.querySelector("#bDelAsk").hidden = true; };
+        m.querySelector("#bDelYes").onclick = function () {
+          state.banks = state.banks.filter(function (b) { return b.id !== bank.id; });
+          save(); closeModal(); renderCard(); toast("Deleted " + bank.name);
+        };
+      }
+    });
+  }
+
+  $("editProfile").addEventListener("click", function () {
+    openModal("Edit Player Card", '<label class="fld"><span>Name</span><input id="pfName" type="text" maxlength="30" autocomplete="off" placeholder="Your Name" value="' + esc(state.profile.name) + '"></label>' +
+      '<label class="fld"><span>Title / Subtitle</span><input id="pfSub" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Level 1" value="' + esc(state.profile.subtitle) + '"></label>' +
+      '<div class="m-actions"><button class="btn" id="pfCancel" type="button">Cancel</button><button class="btn primary" id="pfSave" type="button">Save</button></div>', function (m) {
+      m.querySelector("#pfCancel").onclick = closeModal;
+      m.querySelector("#pfSave").onclick = function () {
+        state.profile.name = m.querySelector("#pfName").value.trim();
+        state.profile.subtitle = m.querySelector("#pfSub").value.trim();
+        save(); closeModal(); renderCard();
+      };
+    });
+  });
+
+  function renderGoals() {
+    var box = $("goals");
+    box.innerHTML = state.goals.map(function (g) {
+      return '<div class="row' + (g.done ? " done" : "") + '" data-id="' + esc(g.id) + '">' +
+        '<button class="cbox" type="button" data-act="toggle" aria-label="' + (g.done ? "Mark not done" : "Mark done") + '">' + (g.done ? CK : UN) + '</button>' +
+        '<div class="rtext"><span class="rtitle">' + esc(g.text) + '</span></div>' +
+        '<button class="rbtn" type="button" data-act="edit" aria-label="Edit goal">&#9998;&#65039;</button>' +
+        '<button class="rbtn" type="button" data-act="del" aria-label="Delete goal">&#128465;&#65039;</button></div>';
+    }).join("");
+    $("goalsEmpty").hidden = state.goals.length > 0;
+    var gd = state.goals.filter(function (g) { return g.done; }).length;
+    $("goalBar").style.width = (state.goals.length ? Math.round(gd / state.goals.length * 100) : 0) + "%";
+  }
+  $("goals").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]"); if (!btn) return;
+    var row = btn.closest(".row"), g = state.goals.filter(function (x) { return x.id === row.dataset.id; })[0]; if (!g) return;
+    if (btn.dataset.act === "toggle") { g.done = !g.done; save(); renderCard(); }
+    if (btn.dataset.act === "edit") goalModal(g.id);
+    if (btn.dataset.act === "del") {
+      if (row.dataset.confirm) { state.goals = state.goals.filter(function (x) { return x.id !== g.id; }); save(); renderCard(); }
+      else { row.dataset.confirm = "1"; btn.textContent = "Delete?"; setTimeout(function () { delete row.dataset.confirm; btn.innerHTML = "&#128465;&#65039;"; }, 2500); }
+    }
+  });
+  $("addGoal").addEventListener("click", function () { goalModal(null); });
+  function goalModal(id) {
+    var g = id ? state.goals.filter(function (x) { return x.id === id; })[0] : null;
+    openModal(g ? "Edit Goal" : "Add Goal", '<label class="fld"><span>Goal</span><input id="gText" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Save for a new goal" value="' + esc(g ? g.text : "") + '"></label>' +
+      '<p class="err" id="gErr" hidden>Please enter a goal.</p><div class="m-actions"><button class="btn" id="gCancel" type="button">Cancel</button><button class="btn primary" id="gSave" type="button">Save</button></div>', function (m) {
+      m.querySelector("#gCancel").onclick = closeModal;
+      m.querySelector("#gSave").onclick = function () {
+        var t = m.querySelector("#gText").value.trim();
+        if (!t) { m.querySelector("#gErr").hidden = false; return; }
+        if (g) g.text = t; else state.goals.push({ id: uid(), text: t, done: false });
+        save(); closeModal(); renderCard();
+      };
+      m.querySelector("#gText").addEventListener("keydown", function (e) { if (e.key === "Enter") m.querySelector("#gSave").click(); });
+    });
+  }
+
+  // ---------- DAILY TASKS ----------
+  function fmtDur(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + pad(sec % 60); }
+  function renderTasks() {
+    var t = todayKey();
+    $("tasks").innerHTML = state.tasks.map(function (x) {
+      var done = isDone(x.id, t);
+      var timed = x.type === "timed";
+      return '<div class="row task' + (done ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
+        '<button class="cbox" type="button" data-act="toggle" aria-label="' + (done ? "Uncheck for today" : "Check off for today") + '">' + (done ? CK : UN) + '</button>' +
+        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (done ? " &middot; Done today" : "") + '</div></div>' +
+        (timed ? '<button class="tbtn-start" type="button" data-act="timer">&#9654; Timer</button>' : "") +
+        '<button class="rbtn" type="button" data-act="edit" aria-label="Edit task">&#9998;&#65039;</button>' +
+        '<button class="rbtn" type="button" data-act="del" aria-label="Delete task">&#128465;&#65039;</button></div>';
+    }).join("");
+    $("tasksEmpty").hidden = state.tasks.length > 0;
+    $("taskSummary").textContent = doneTodayCount() + " of " + state.tasks.length + " done today  \u00B7  " + streak() + "-day streak";
+  }
+  $("tasks").addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]"); if (!btn) return;
+    var row = btn.closest(".row"), x = state.tasks.filter(function (y) { return y.id === row.dataset.id; })[0]; if (!x) return;
+    var act = btn.dataset.act, t = todayKey();
+    if (act === "toggle") { setDone(x.id, t, !isDone(x.id, t)); renderTasks(); }
+    if (act === "timer") startTaskTimer(x);
+    if (act === "edit") taskModal(x.id);
+    if (act === "del") {
+      if (row.dataset.confirm) {
+        state.tasks = state.tasks.filter(function (y) { return y.id !== x.id; });
+        Object.keys(state.done).forEach(function (k) { state.done[k] = state.done[k].filter(function (id) { return id !== x.id; }); if (!state.done[k].length) delete state.done[k]; });
+        save(); renderTasks();
+      } else { row.dataset.confirm = "1"; btn.textContent = "Delete?"; setTimeout(function () { delete row.dataset.confirm; btn.innerHTML = "&#128465;&#65039;"; }, 2500); }
+    }
+  });
+  $("addTask").addEventListener("click", function () { taskModal(null); });
+  function taskModal(id) {
+    var x = id ? state.tasks.filter(function (y) { return y.id === id; })[0] : null;
+    var type = x ? x.type : "check";
+    var dm = x && x.type === "timed" ? Math.floor(x.duration / 60) : 1, ds = x && x.type === "timed" ? x.duration % 60 : 0;
+    openModal(x ? "Edit Task" : "Add Daily Task",
+      '<label class="fld"><span>Task</span><input id="tTitle" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 25 Pushups or Mountain Climbers" value="' + esc(x ? x.title : "") + '"></label>' +
+      '<div class="fld"><span>Type</span><div class="opts"><button type="button" class="opt' + (type === "check" ? " on" : "") + '" data-type="check">&#9745; Check-off<small>Reps / habit</small></button>' +
+      '<button type="button" class="opt' + (type === "timed" ? " on" : "") + '" data-type="timed">&#9201;&#65039; Timed<small>Has a timer</small></button></div></div>' +
+      '<div class="fld" id="tDurWrap"' + (type === "timed" ? "" : " hidden") + '><span>Duration</span><div class="dur"><label>Minutes<input id="tMin" type="number" inputmode="numeric" min="0" max="999" value="' + dm + '"></label><label>Seconds<input id="tSec" type="number" inputmode="numeric" min="0" max="59" value="' + ds + '"></label></div></div>' +
+      '<p class="err" id="tErr" hidden></p><div class="m-actions"><button class="btn" id="tCancel" type="button">Cancel</button><button class="btn primary" id="tSave" type="button">Save</button></div>', function (m) {
+      Array.prototype.forEach.call(m.querySelectorAll(".opt"), function (o) { o.onclick = function () {
+        type = o.dataset.type;
+        Array.prototype.forEach.call(m.querySelectorAll(".opt"), function (p) { p.classList.toggle("on", p === o); });
+        m.querySelector("#tDurWrap").hidden = type !== "timed";
+      }; });
+      var err = function (t) { m.querySelector("#tErr").textContent = t; m.querySelector("#tErr").hidden = !t; };
+      m.querySelector("#tCancel").onclick = closeModal;
+      m.querySelector("#tSave").onclick = function () {
+        var title = m.querySelector("#tTitle").value.trim();
+        if (!title) return err("Please enter a task.");
+        var dur = 0;
+        if (type === "timed") {
+          dur = (parseInt(m.querySelector("#tMin").value, 10) || 0) * 60 + (parseInt(m.querySelector("#tSec").value, 10) || 0);
+          if (dur <= 0) return err("Please set a duration longer than 0 seconds.");
+        }
+        if (x) { x.title = title; x.type = type; x.duration = dur; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur });
+        save(); closeModal(); renderTasks();
+      };
+    });
+  }
+
+  // ---------- TIMER ----------
+  var T = { mode: "countdown", duration: 0, remaining: 0, elapsed: 0, running: false, endAt: 0, startedAt: 0, linked: null, linkedTitle: "" };
+  var tickIv = null;
+  var RING = 2 * Math.PI * 98;
+  function fmtClock(ms, ceil) {
+    var s = ceil ? Math.ceil(ms / 1000) : Math.floor(ms / 1000);
+    s = Math.max(0, s);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    return (h ? h + ":" + pad(m) : pad(m)) + ":" + pad(ss);
+  }
+  var audioCtx = null;
+  function unlockAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (e) {}
+  }
+  function chime() {
+    if (!state.sound) return;
+    try {
+      unlockAudio(); if (!audioCtx) return;
+      var notes = [880, 1108.73, 1318.51, 1760];
+      notes.forEach(function (f, i) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        var t0 = audioCtx.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + 0.55);
+      });
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+  }
+  function renderTimer() {
+    var disp = $("timerDisp"), fg = $("ringFg");
+    if (T.mode === "countdown") {
+      disp.textContent = fmtClock(T.remaining, true);
+      var p = T.duration > 0 ? Math.max(0, Math.min(1, T.remaining / T.duration)) : 0;
+      fg.style.strokeDashoffset = String(RING * (1 - p));
+      fg.classList.remove("blue");
+      $("timerLabel").textContent = T.linkedTitle ? T.linkedTitle : (T.duration ? (T.running ? "Running" : (T.remaining <= 0 ? "Done!" : "Ready")) : "Pick a time");
+    } else {
+      disp.textContent = fmtClock(T.elapsed, false);
+      var q = (T.elapsed / 1000 % 60) / 60;
+      fg.style.strokeDashoffset = String(RING * (1 - q));
+      fg.classList.add("blue");
+      $("timerLabel").textContent = T.running ? "Stopwatch running" : "Stopwatch";
+    }
+    $("timerToggle").textContent = T.running ? "Pause" : ((T.mode === "countdown" ? T.remaining < T.duration && T.remaining > 0 : T.elapsed > 0) ? "Resume" : "Start");
+    $("presets").hidden = T.mode !== "countdown";
+    $("customRow").hidden = T.mode !== "countdown";
+    $("modeCount").classList.toggle("on", T.mode === "countdown");
+    $("modeStop").classList.toggle("on", T.mode === "countdown" ? false : true);
+    $("soundToggle").classList.toggle("off", !state.sound);
+    $("soundToggle").setAttribute("aria-pressed", String(state.sound));
+    Array.prototype.forEach.call(document.querySelectorAll(".preset"), function (b) { b.classList.toggle("on", T.mode === "countdown" && +b.dataset.sec * 1000 === T.duration); });
+  }
+  function startTick() { stopTick(); tickIv = setInterval(tick, 200); }
+  function stopTick() { if (tickIv) { clearInterval(tickIv); tickIv = null; } }
+  function tick() {
+    var now = Date.now();
+    if (!T.running) return;
+    if (T.mode === "countdown") {
+      T.remaining = Math.max(0, T.endAt - now);
+      if (T.remaining <= 0) { finishCountdown(); return; }
+    } else {
+      T.elapsed = T.elapsedBase + (now - T.startedAt);
+    }
+    renderTimer();
+  }
+  function finishCountdown() {
+    T.running = false; T.remaining = 0; stopTick();
+    var linked = T.linked, title = T.linkedTitle;
+    T.linked = null;
+    if (linked) {
+      var exists = state.tasks.some(function (x) { return x.id === linked; });
+      if (exists) { setDone(linked, todayKey(), true); renderTasks(); }
+    }
+    chime();
+    renderTimer();
+    $("timerLabel").textContent = title ? title + " done! \u2705" : "Time's up!";
+    toast(title ? "\u23F0 " + title + " done \u2014 checked off for today!" : "\u23F0 Time's up!");
+  }
+  function timerStart() {
+    unlockAudio();
+    if (T.mode === "countdown") {
+      if (T.duration <= 0) { toast("Pick a time first"); return; }
+      if (T.remaining <= 0) T.remaining = T.duration;
+      T.endAt = Date.now() + T.remaining;
+    } else {
+      T.elapsedBase = T.elapsed; T.startedAt = Date.now();
+    }
+    T.running = true; startTick(); renderTimer();
+  }
+  function timerPause() {
+    tick();
+    if (T.mode === "countdown") T.remaining = Math.max(0, T.endAt - Date.now());
+    else T.elapsed = T.elapsedBase + (Date.now() - T.startedAt);
+    T.running = false; stopTick(); renderTimer();
+  }
+  function timerReset() {
+    T.running = false; stopTick();
+    T.remaining = T.duration; T.elapsed = 0; T.linked = null; T.linkedTitle = "";
+    renderTimer();
+  }
+  function setDuration(sec) {
+    T.mode = "countdown"; T.running = false; stopTick();
+    T.duration = Math.max(0, Math.round(sec)) * 1000; T.remaining = T.duration;
+    T.linked = null; T.linkedTitle = "";
+    renderTimer();
+  }
+  function startTaskTimer(x) {
+    T.mode = "countdown"; T.running = false; stopTick();
+    T.duration = Math.max(1, Math.round(x.duration || 0)) * 1000; T.remaining = T.duration;
+    T.linked = x.id; T.linkedTitle = x.title;
+    showTab("tasks");
+    timerStart();
+    $("timerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("timerToggle").addEventListener("click", function () { if (T.running) timerPause(); else timerStart(); });
+  $("timerReset").addEventListener("click", timerReset);
+  $("soundToggle").addEventListener("click", function () { state.sound = !state.sound; save(); if (state.sound) { unlockAudio(); } renderTimer(); toast(state.sound ? "Sound on" : "Sound off"); });
+  $("modeCount").addEventListener("click", function () { if (T.mode !== "countdown") { timerPause(); T.mode = "countdown"; } renderTimer(); });
+  $("modeStop").addEventListener("click", function () { if (T.mode !== "stopwatch") { if (T.running) timerPause(); T.mode = "stopwatch"; T.linked = null; T.linkedTitle = ""; } renderTimer(); });
+  $("presets").addEventListener("click", function (e) { var b = e.target.closest(".preset"); if (b) setDuration(+b.dataset.sec); });
+  $("setCustom").addEventListener("click", function () {
+    var m = parseInt($("custMin").value, 10) || 0, s = parseInt($("custSec").value, 10) || 0;
+    if (m * 60 + s <= 0) { toast("Enter minutes or seconds"); return; }
+    setDuration(m * 60 + s);
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); checkDayChange(); });
+
+  // ---------- CALENDAR ----------
+  var holCache = {};
+  function nthWeekday(y, m, wd, n) { var first = new Date(y, m, 1).getDay(); return 1 + ((wd - first + 7) % 7) + (n - 1) * 7; }
+  function lastWeekday(y, m, wd) { var last = new Date(y, m + 1, 0); return last.getDate() - ((last.getDay() - wd + 7) % 7); }
+  function easterSunday(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+    var f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    var h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    var l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    var month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+    return [month - 1, day];
+  }
+  function holidaysFor(y) {
+    if (holCache[y]) return holCache[y];
+    var map = {};
+    function add(m, d, name, icon) { var k = y + "-" + pad(m + 1) + "-" + pad(d); (map[k] = map[k] || []).push({ name: name, icon: icon }); }
+    add(0, 1, "New Year's Day", "\uD83C\uDF89");
+    add(0, nthWeekday(y, 0, 1, 3), "MLK Jr. Day", "\u270A");
+    add(1, 14, "Valentine's Day", "\u2764\uFE0F");
+    add(1, nthWeekday(y, 1, 1, 3), "Presidents' Day", "\uD83C\uDFDB\uFE0F");
+    add(2, 17, "St. Patrick's Day", "\u2618\uFE0F");
+    var ea = easterSunday(y); add(ea[0], ea[1], "Easter Sunday", "\uD83D\uDC30");
+    add(4, nthWeekday(y, 4, 0, 2), "Mother's Day", "\uD83D\uDC90");
+    add(4, lastWeekday(y, 4, 1), "Memorial Day", "\uD83C\uDDFA\uD83C\uDDF8");
+    add(5, 19, "Juneteenth", "\u270A");
+    add(5, nthWeekday(y, 5, 0, 3), "Father's Day", "\uD83D\uDC54");
+    add(6, 4, "Independence Day", "\uD83C\uDF86");
+    add(8, nthWeekday(y, 8, 1, 1), "Labor Day", "\uD83D\uDEE0\uFE0F");
+    add(9, nthWeekday(y, 9, 1, 2), "Columbus / Indigenous Peoples' Day", "\uD83C\uDF42");
+    add(9, 31, "Halloween", "\uD83C\uDF83");
+    add(10, 11, "Veterans Day", "\uD83C\uDF96\uFE0F");
+    var tg = nthWeekday(y, 10, 4, 4);
+    add(10, tg, "Thanksgiving", "\uD83E\uDD83");
+    var bf = new Date(y, 10, tg + 1); add(bf.getMonth(), bf.getDate(), "Black Friday", "\uD83D\uDECD\uFE0F");
+    add(11, 24, "Christmas Eve", "\uD83C\uDF84");
+    add(11, 25, "Christmas Day", "\uD83C\uDF81");
+    add(11, 31, "New Year's Eve", "\uD83E\uDD42");
+    holCache[y] = map;
+    return map;
+  }
+  function holidaysOn(k) { return holidaysFor(+k.slice(0, 4))[k] || []; }
+
+  var now0 = new Date();
+  var viewY = now0.getFullYear(), viewM = now0.getMonth();
+  var selected = todayKey();
+  function notesOn(k) { return Array.isArray(state.days[k]) ? state.days[k] : []; }
+
+  function renderCalendar() {
+    $("monthTitle").textContent = MONTHS[viewM] + " " + viewY;
+    var first = new Date(viewY, viewM, 1);
+    var start = new Date(viewY, viewM, 1 - first.getDay());
+    var today = todayKey();
+    var html = "";
+    for (var i = 0; i < 42; i++) {
+      var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      var k = keyOf(d);
+      if (i === 35 && d.getMonth() !== viewM) break;
+      var cls = "cell" + (d.getMonth() !== viewM ? " other" : "") + (k === today ? " today" : "") + (k === selected ? " selected" : "");
+      var hol = holidaysOn(k);
+      if (hol.length) cls += " holiday";
+      var dots = "";
+      if (notesOn(k).length) dots += '<i class="dot note"></i>';
+      if (dayHasDone(k)) dots += '<i class="dot task"></i>';
+      html += '<button class="' + cls + '" type="button" data-k="' + k + '" aria-label="' + DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + '"><span class="num">' + d.getDate() + '</span><span class="dots">' + dots + "</span>" + (hol.length ? '<span class="holmark-hide" hidden></span>' : "") + "</button>";
+    }
+    $("grid").innerHTML = html;
+  }
+  $("grid").addEventListener("click", function (e) {
+    var c = e.target.closest(".cell"); if (!c) return;
+    selected = c.dataset.k;
+    var d = dateOf(selected);
+    if (d.getMonth() !== viewM || d.getFullYear() !== viewY) { viewY = d.getFullYear(); viewM = d.getMonth(); }
+    renderCalendar(); renderDay();
+  });
+  function moveMonth(n) { var d = new Date(viewY, viewM + n, 1); viewY = d.getFullYear(); viewM = d.getMonth(); renderCalendar(); }
+  $("prevMonth").addEventListener("click", function () { moveMonth(-1); });
+  $("nextMonth").addEventListener("click", function () { moveMonth(1); });
+  $("todayBtn").addEventListener("click", function () { var d = new Date(); viewY = d.getFullYear(); viewM = d.getMonth(); selected = todayKey(); renderCalendar(); renderDay(); });
+
+  function colorOf(i) { return COLORS[((i % 6) + 6) % 6]; }
+  function findNote(id) {
+    var ks = Object.keys(state.days);
+    for (var i = 0; i < ks.length; i++) { var l = state.days[ks[i]] || []; for (var j = 0; j < l.length; j++) if (l[j].id === id) return { k: ks[i], n: l[j] }; }
+    return null;
+  }
+  function autoGrow(ta) { ta.style.height = "auto"; ta.style.height = Math.max(84, ta.scrollHeight) + "px"; }
+  function noteHtml(n, k, showDate) {
+    var c = colorOf(n.color || 0);
+    var d = dateOf(k);
+    return '<div class="note" data-id="' + esc(n.id) + '" style="--body:' + c.body + ";--head:" + c.head + ";--ink:" + c.ink + ";--dot:" + c.dot + '">' +
+      '<div class="nbar">' + (showDate ? '<button class="ndate" type="button" data-act="goto">' + DAYS[d.getDay()].slice(0, 3) + ", " + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate() + ", " + d.getFullYear() + "</button>" : '<span class="nsp"></span>') +
+      '<button class="tbtn color" type="button" data-act="color" aria-label="Change color">&#9679;</button>' +
+      '<button class="tbtn star' + (n.starred ? " on" : "") + '" type="button" data-act="star" aria-label="' + (n.starred ? "Unsave note" : "Save note") + '">' + (n.starred ? "&#9733;" : "&#9734;") + "</button>" +
+      '<button class="tbtn" type="button" data-act="del" aria-label="Delete note">&#128465;&#65039;</button></div>' +
+      '<div class="palette" hidden>' + COLORS.map(function (cc, i) { return '<button type="button" class="swatch' + (i === (n.color || 0) ? " on" : "") + '" data-c="' + i + '" style="--sw:' + cc.dot + '" aria-label="' + cc.name + '"></button>'; }).join("") + "</div>" +
+      '<textarea class="ntext" placeholder="Write a note\u2026" rows="3">' + esc(n.text) + "</textarea>" +
+      '<div class="confirm" hidden><span>Delete this note?</span><button type="button" data-act="delno">Keep</button><button type="button" class="yes" data-act="delyes">Delete</button></div></div>';
+  }
+  function dayLabel(k) { var d = dateOf(k); return DAYS[d.getDay()].slice(0, 3) + ", " + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate(); }
+  function renderDay() {
+    var d = dateOf(selected);
+    $("dayTitle").textContent = (selected === todayKey() ? "Today \u00B7 " : "") + dayLabel(selected);
+    var hol = holidaysOn(selected), hp = $("holidayPills");
+    hp.hidden = !hol.length;
+    hp.innerHTML = hol.map(function (h) { return '<span class="holpill"><span>' + h.icon + "</span>" + esc(h.name) + "</span>"; }).join("");
+    var done = doneList(selected), db = $("doneBox");
+    db.hidden = !done.length;
+    if (done.length) {
+      db.innerHTML = "<h3>\u2705 Daily tasks done this day (" + done.length + ")</h3><ul>" + done.map(function (id) {
+        var t = state.tasks.filter(function (x) { return x.id === id; })[0];
+        return "<li>\u2705 " + esc(t ? t.title : "(deleted task)") + "</li>";
+      }).join("") + "</ul>";
+    }
+    var list = notesOn(selected);
+    $("notes").innerHTML = list.map(function (n) { return noteHtml(n, selected, false); }).join("");
+    $("notesEmpty").hidden = list.length > 0;
+    Array.prototype.forEach.call($("notes").querySelectorAll(".ntext"), autoGrow);
+    renderSaved();
+  }
+  function renderSaved() {
+    var out = [];
+    Object.keys(state.days).sort().reverse().forEach(function (k) { (state.days[k] || []).forEach(function (n) { if (n.starred) out.push(noteHtml(n, k, true)); }); });
+    $("savedList").innerHTML = out.join("");
+    $("savedEmpty").hidden = out.length > 0;
+    Array.prototype.forEach.call($("savedList").querySelectorAll(".ntext"), autoGrow);
+  }
+  $("newNote").addEventListener("click", function () {
+    if (!state.days[selected]) state.days[selected] = [];
+    var n = { id: uid(), text: "", color: state.days[selected].length % 6, starred: false };
+    state.days[selected].push(n); save(); renderDay(); renderCalendar();
+    var ta = $("notes").querySelector('.note[data-id="' + n.id + '"] .ntext'); if (ta) ta.focus();
+  });
+  function noteEvents(container) {
+    container.addEventListener("input", function (e) {
+      if (!e.target.classList.contains("ntext")) return;
+      var id = e.target.closest(".note").dataset.id, f = findNote(id); if (!f) return;
+      f.n.text = e.target.value; save(); autoGrow(e.target);
+      if (!notesOn(selected).length) {}
+      renderCalendar();
+    });
+    container.addEventListener("click", function (e) {
+      var sw = e.target.closest(".swatch");
+      var card = e.target.closest(".note"); if (!card) return;
+      var f = findNote(card.dataset.id); if (!f) return;
+      if (sw) { f.n.color = +sw.dataset.c; save(); renderDay(); return; }
+      var btn = e.target.closest("[data-act]"); if (!btn) return;
+      var act = btn.dataset.act;
+      if (act === "color") { var p = card.querySelector(".palette"); p.hidden = !p.hidden; }
+      if (act === "star") { f.n.starred = !f.n.starred; save(); renderDay(); toast(f.n.starred ? "\u2605 Note saved" : "Note unsaved"); }
+      if (act === "del") card.querySelector(".confirm").hidden = false;
+      if (act === "delno") card.querySelector(".confirm").hidden = true;
+      if (act === "delyes") {
+        state.days[f.k] = (state.days[f.k] || []).filter(function (n) { return n.id !== f.n.id; });
+        if (!state.days[f.k].length) delete state.days[f.k];
+        save(); renderDay(); renderCalendar(); toast("Note deleted");
+      }
+      if (act === "goto") { selected = f.k; var d = dateOf(f.k); viewY = d.getFullYear(); viewM = d.getMonth(); showCalTab("month"); renderCalendar(); renderDay(); }
+    });
+  }
+  noteEvents($("notes")); noteEvents($("savedList"));
+  function showCalTab(which) {
+    $("calMonthView").hidden = which !== "month"; $("calSavedView").hidden = which !== "saved";
+    $("calTabMonth").classList.toggle("on", which === "month"); $("calTabSaved").classList.toggle("on", which !== "month");
+    if (which === "saved") renderSaved();
+  }
+  $("calTabMonth").addEventListener("click", function () { showCalTab("month"); });
+  $("calTabSaved").addEventListener("click", function () { showCalTab("saved"); });
+
+  // ---------- SETTINGS / BACKUP ----------
+  function renderSettingsIfOpen() { if (modalOpen === "Settings & Backup") settingsModal(); }
+  function settingsModal() {
+    openModal("Settings & Backup",
+      '<div class="setrow">' +
+      '<button class="btn" id="sTheme" type="button">' + (state.theme === "dark" ? "&#9728;&#65039; Switch to Light Mode" : "&#127769; Switch to Dark Mode") + "</button>" +
+      '<button class="btn" id="sExport" type="button">&#11015;&#65039; Export Backup (JSON)</button>' +
+      '<button class="btn" id="sImport" type="button">&#11014;&#65039; Import Backup (JSON)</button>' +
+      '<input id="sFile" type="file" accept="application/json,.json" hidden>' +
+      "</div>" +
+      '<div class="danger-zone"><button class="btn danger wide" id="sReset" type="button">Reset All Data</button>' +
+      '<div id="sResetAsk" hidden><p class="modalsub" style="margin-top:10px">This deletes all banks, tasks, goals, and notes on this device. Export a backup first if you want to keep them.</p><div class="m-actions"><button class="btn" id="sResetNo" type="button">Cancel</button><button class="btn danger-solid" id="sResetYes" type="button">Yes, Reset Everything</button></div></div></div>' +
+      '<p class="modalsub" style="margin-top:12px">Everything is saved privately on this device only.</p>', function (m) {
+      m.querySelector("#sTheme").onclick = toggleTheme;
+      m.querySelector("#sExport").onclick = function () {
+        var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+        var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+        a.download = "player-hub-backup-" + todayKey() + ".json"; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        toast("Backup exported");
+      };
+      m.querySelector("#sImport").onclick = function () { m.querySelector("#sFile").click(); };
+      m.querySelector("#sFile").onchange = function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f) return;
+        var r = new FileReader();
+        r.onload = function () {
+          try {
+            var d = JSON.parse(String(r.result));
+            if (!d || typeof d !== "object") throw new Error("bad");
+            state = normalize(d); save(); applyTheme(); closeModal(); renderAll(); toast("Backup imported");
+          } catch (err) { toast("That file is not a valid backup"); }
+        };
+        r.readAsText(f);
+      };
+      m.querySelector("#sReset").onclick = function () { m.querySelector("#sReset").hidden = true; m.querySelector("#sResetAsk").hidden = false; };
+      m.querySelector("#sResetNo").onclick = function () { m.querySelector("#sReset").hidden = false; m.querySelector("#sResetAsk").hidden = true; };
+      m.querySelector("#sResetYes").onclick = function () {
+        var theme = state.theme; state = fresh(); state.theme = theme; save(); closeModal(); renderAll(); toast("All data reset");
+      };
+    });
+  }
+  $("settingsBtn").addEventListener("click", settingsModal);
+  $("themeBtn").addEventListener("click", toggleTheme);
+
+  // ---------- day change (fresh check-offs each new day) ----------
+  var lastToday = todayKey();
+  function checkDayChange() {
+    var t = todayKey();
+    if (t !== lastToday) { lastToday = t; selected = t; var d = new Date(); viewY = d.getFullYear(); viewM = d.getMonth(); renderAll(); }
+  }
+  setInterval(checkDayChange, 30000);
+
+  function renderAll() { renderCard(); renderTasks(); renderCalendar(); renderDay(); renderTimer(); }
+
+  // ---------- hooks for sync.js ----------
+  window.PlayerHub = {
+    getState: function () { return state; },
+    getMeta: getMeta,
+    saveMeta: saveMeta,
+    applyState: function (next) {
+      var theme = state.theme, sound = state.sound;
+      state = normalize(next);
+      state.theme = theme; state.sound = sound;
+      state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
+      var m = getMeta();
+      m.shadow = recordMap(state);
+      saveMeta();
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    },
+    refresh: function () {
+      var ae = document.activeElement;
+      if (ae && ae.classList && ae.classList.contains("ntext")) {
+        // typing in a note: refresh the rest but leave the note being edited alone
+        var card = ae.closest(".note");
+        renderCard(); renderTasks(); renderCalendar();
+        var id = card && card.dataset.id;
+        if (!id || !findNote(id)) { renderDay(); return; }
+        var lists = [$("notes"), $("savedList")];
+        lists.forEach(function (lst) {
+          Array.prototype.forEach.call(lst.querySelectorAll(".note"), function (c) {
+            if (c.dataset.id === id) return;
+            var g = findNote(c.dataset.id);
+            var ta = c.querySelector(".ntext");
+            if (!g) { if (lst === $("savedList") || c.parentNode === $("notes")) c.remove(); return; }
+            if (ta && ta.value !== g.n.text) { ta.value = g.n.text; autoGrow(ta); }
+          });
+        });
+        return;
+      }
+      renderAll();
+    },
+    toast: toast
+  };
+  window.addEventListener("resize", fitTotal);
+  applyTheme();
+  stampInit();
+  renderAll();
+  showTab("card");
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();

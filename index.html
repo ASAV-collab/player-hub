@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player Hub</title>
+<meta name="description" content="Player card, multi-bank money, daily tasks with timer, and calendar notes.">
+<meta name="theme-color" content="#0B0F17">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Player Hub">
+<meta name="format-detection" content="telephone=no, date=no">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css?v=1">
+<script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="icon-192.png" alt="" width="30" height="30"><span>Player Hub</span></div>
+  <div class="topbtns">
+    <button class="syncbtn" id="syncBtn" type="button">Sign In / Sync</button>
+    <span class="syncpill" id="syncPill" hidden>Synced</span>
+    <button class="acctbtn" id="acctBtn" type="button" aria-label="Account" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" fill="currentColor"/></svg></button>
+    <button class="iconbtn" id="themeBtn" type="button" aria-label="Switch theme">&#9728;&#65039;</button>
+    <button class="iconbtn" id="settingsBtn" type="button" aria-label="Settings and backup">&#9881;&#65039;</button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ============ CARD & MONEY ============ -->
+  <section class="view" id="view-card" aria-label="Card and Money">
+    <div class="pcard">
+      <div class="pcard-top">
+        <img class="avatar" src="icon-192.png" alt="" width="60" height="60">
+        <div class="who">
+          <div class="tags"><span class="pill gold">PLAYER CARD</span><button class="chip" id="editProfile" type="button">Edit</button></div>
+          <h1 class="pname" id="pName">Your Name</h1>
+          <div class="psub" id="pSub">Tap Edit to add a title</div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-num" id="statTasks">0/0</span><span class="stat-lbl">Tasks Today</span></div>
+        <div class="stat"><span class="stat-num" id="statStreak">&#128293; 0</span><span class="stat-lbl">Day Streak</span></div>
+        <div class="stat"><span class="stat-num" id="statGoals">0/0</span><span class="stat-lbl">Goals Done</span></div>
+      </div>
+    </div>
+
+    <section class="panel money">
+      <div class="total-banner">
+        <div class="total-lbl">TOTAL BALANCE</div>
+        <div class="total-amt" id="totalAmt">$0.00</div>
+        <div class="total-sub" id="totalSub">0 accounts</div>
+      </div>
+      <div class="sec-head"><h2>Banks &amp; Accounts</h2><button class="btn primary sm" id="addBank" type="button">+ Add Bank / Account</button></div>
+      <div class="banks" id="banks"></div>
+      <div class="empty" id="banksEmpty">No accounts yet.<br>Tap <b>+ Add Bank / Account</b> to add your first one.</div>
+    </section>
+
+    <section class="panel">
+      <div class="sec-head"><h2>Goals &amp; Milestones</h2><button class="btn primary sm" id="addGoal" type="button">+ Add Goal</button></div>
+      <div class="bar"><span class="bar-fill" id="goalBar"></span></div>
+      <div class="goals" id="goals"></div>
+      <div class="empty" id="goalsEmpty">No goals yet.<br>Tap <b>+ Add Goal</b> to add one.</div>
+    </section>
+    <footer class="foot">Saved on this device &middot; sign in to sync laptop &amp; phone</footer>
+  </section>
+
+  <!-- ============ DAILY TASKS & TIMER ============ -->
+  <section class="view" id="view-tasks" aria-label="Daily Tasks and Timer" hidden>
+    <section class="panel timer" id="timerPanel">
+      <div class="sec-head"><h2>Timer</h2>
+        <div class="seg sm-seg" role="group" aria-label="Timer mode">
+          <button type="button" class="seg-btn on" id="modeCount" data-mode="countdown">Countdown</button>
+          <button type="button" class="seg-btn" id="modeStop" data-mode="stopwatch">Stopwatch</button>
+        </div>
+      </div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="ring-bg" cx="110" cy="110" r="98"></circle>
+          <circle class="ring-fg" id="ringFg" cx="110" cy="110" r="98"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="tdisp" id="timerDisp">00:00</div>
+          <div class="tlabel" id="timerLabel">Pick a time</div>
+        </div>
+      </div>
+      <div class="presets" id="presets">
+        <button type="button" class="preset" data-sec="30">30s</button>
+        <button type="button" class="preset" data-sec="45">45s</button>
+        <button type="button" class="preset" data-sec="60">1m</button>
+        <button type="button" class="preset" data-sec="120">2m</button>
+        <button type="button" class="preset" data-sec="300">5m</button>
+      </div>
+      <div class="custom" id="customRow">
+        <label>Min <input id="custMin" type="number" inputmode="numeric" min="0" max="999" placeholder="0"></label>
+        <label>Sec <input id="custSec" type="number" inputmode="numeric" min="0" max="59" placeholder="0"></label>
+        <button type="button" class="btn sm" id="setCustom">Set</button>
+      </div>
+      <div class="tctrls">
+        <button type="button" class="btn" id="timerReset">Reset</button>
+        <button type="button" class="btn primary big" id="timerToggle">Start</button>
+        <button type="button" class="btn" id="soundToggle" aria-pressed="true">&#128276; Sound</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="sec-head"><h2>Daily Tasks</h2><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div>
+      <div class="day-summary" id="taskSummary">0 of 0 done today</div>
+      <div class="tasks" id="tasks"></div>
+      <div class="empty" id="tasksEmpty">No daily tasks yet.<br>Tap <b>+ Add Task</b> to add one, like <b>25 Pushups</b> or <b>Mountain Climbers</b>.</div>
+    </section>
+  </section>
+
+  <!-- ============ CALENDAR & NOTES ============ -->
+  <section class="view" id="view-cal" aria-label="Calendar and Notes" hidden>
+    <div class="calhead">
+      <h2 id="monthTitle">Month</h2>
+      <div class="nav">
+        <button class="iconbtn" id="prevMonth" type="button" aria-label="Previous month">&#8249;</button>
+        <button class="todaybtn" id="todayBtn" type="button">Today</button>
+        <button class="iconbtn" id="nextMonth" type="button" aria-label="Next month">&#8250;</button>
+      </div>
+    </div>
+    <div class="caltabs seg" role="tablist">
+      <button class="seg-btn on" id="calTabMonth" type="button">Month</button>
+      <button class="seg-btn" id="calTabSaved" type="button">&#9733; Saved Notes</button>
+    </div>
+    <div id="calMonthView">
+      <section class="cal" aria-label="Month calendar">
+        <div class="dow" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="grid" id="grid" role="grid"></div>
+        <div class="legend"><span><i class="dot note"></i>Notes</span><span><i class="dot task"></i>Tasks done</span><span><i class="dot hol"></i>Holiday</span></div>
+      </section>
+      <section class="day">
+        <div class="dayhead">
+          <h2 id="dayTitle"></h2>
+          <button class="btn primary sm" id="newNote" type="button">+ New Note</button>
+        </div>
+        <div class="holpills" id="holidayPills" hidden></div>
+        <div class="donebox" id="doneBox" hidden></div>
+        <div class="notes" id="notes"></div>
+        <div class="empty" id="notesEmpty">No notes for this day yet.<br>Tap <b>+ New Note</b> to add one.</div>
+      </section>
+    </div>
+    <div id="calSavedView" hidden>
+      <div class="notes" id="savedList"></div>
+      <div class="empty" id="savedEmpty">No saved notes yet.<br>Tap the &#9734; star on any note to pin it here.</div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="Main tabs">
+  <button class="tabbtn on" data-tab="card" type="button"><span class="ti">&#127183;</span><span>Card &amp; Money</span></button>
+  <button class="tabbtn" data-tab="tasks" type="button"><span class="ti">&#9201;&#65039;</span><span>Tasks &amp; Timer</span></button>
+  <button class="tabbtn" data-tab="cal" type="button"><span class="ti">&#128197;</span><span>Calendar</span></button>
+</nav>
+
+<div class="toast" id="toast" hidden></div>
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- Generic modal -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+  <div class="sheethead"><h2 id="modalTitle">Title</h2><button class="iconbtn small" id="modalClose" type="button" aria-label="Close">&#215;</button></div>
+  <div id="modalBody"></div>
+</div>
+
+<!-- Sign in / account -->
+<div class="scrim authscrim" id="authScrim" hidden></div>
+<div class="modal authmodal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle" hidden>
+  <div class="sheethead">
+    <h2 id="authTitle">Sign In</h2>
+    <button class="iconbtn small" id="authClose" type="button" aria-label="Close">&#215;</button>
+  </div>
+  <p class="modalsub" id="authSub">Sign in to sync your Player Hub between your laptop and phone.</p>
+  <form id="authForm" novalidate>
+    <label class="fld"><span>Email</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
+    <label class="fld"><span>Password</span><input id="authPassword" type="password" autocomplete="current-password" required></label>
+    <p class="autherr" id="authErr" role="alert" hidden></p>
+    <button class="btn primary wide" id="authSubmit" type="submit">Sign In</button>
+  </form>
+  <p class="authswitch"><span id="authSwitchText">New here?</span> <button class="linkbtn" id="authSwitch" type="button">Create Account</button></p>
+</div>
+<div class="modal authmodal" id="acctModal" role="dialog" aria-modal="true" aria-labelledby="acctTitle" hidden>
+  <div class="sheethead">
+    <h2 id="acctTitle">Account</h2>
+    <button class="iconbtn small" id="acctClose" type="button" aria-label="Close">&#215;</button>
+  </div>
+  <p class="modalsub">Signed in as</p>
+  <p class="acctemail" id="acctEmail"></p>
+  <p class="modalsub">Your Player Hub syncs automatically between your laptop and phone.</p>
+  <button class="btn wide" id="signOutBtn" type="button">Sign Out</button>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
+<script src="app.js?v=1"></script>
+<script src="sync.js?v=1"></script>
+</body>
+</html>
