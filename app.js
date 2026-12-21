@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -34,6 +34,7 @@
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
     ["banks", "goals", "tasks", "folders", "links"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    if (d.homeOrder && typeof d.homeOrder === "object" && Array.isArray(d.homeOrder.order)) s.homeOrder = { order: d.homeOrder.order.map(String).slice(0, 200), updatedAt: typeof d.homeOrder.updatedAt === "number" ? d.homeOrder.updatedAt : 0 };
     if (d.chips && typeof d.chips === "object") {
       var cb = Number(d.chips.balance);
       s.chips = { balance: isFinite(cb) ? Math.max(0, Math.floor(cb)) : 500, updatedAt: typeof d.chips.updatedAt === "number" ? d.chips.updatedAt : 0, settled: String(d.chips.settled || ""), lastDaily: String(d.chips.lastDaily || "") };
@@ -160,6 +161,7 @@
     ["home", "card", "tasks", "workout", "cal", "weather", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
     if (tab === "workout") { setTimerOpen(true); if ($("pushBody")) { $("pushBody").hidden = false; $("pushDrop").setAttribute("aria-expanded", "true"); } }
     document.body.classList.toggle("at-home", tab === "home");
+    if (tab !== "home") homeEditOff();
     var TITLES = { card: "Money", tasks: "Tasks", workout: "Workout", cal: "Calendar", weather: "Weather", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
@@ -935,13 +937,6 @@
       '<div class="hw"><b>&#129689; ' + state.chips.balance.toLocaleString("en-US") + '</b><span>Play chips</span></div>';
     renderCustomApps();
   }
-  $("homeGrid").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-go]"); if (!b) return;
-    var go = b.dataset.go;
-    if (go === "settings") { settingsModal(); return; }
-    if (go === "card-profile") { showTab("card"); return; }
-    showTab(go);
-  });
   // ---------- custom link apps ("+ Add App"), saved only in your own account ----------
   var APP_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#64748B"];
   function cleanUrl(raw) {
@@ -989,21 +984,44 @@
     img.onerror = function () { i++; if (i < list.length) img.src = list[i]; else img.remove(); };
     img.src = list[0];
   }
+  // ---------- home grid: order, wiggle mode and dragging ----------
+  var BUILTIN = {};
+  Array.prototype.forEach.call($("homeGrid").querySelectorAll(".app[data-go]"), function (b) { b.dataset.key = "b:" + b.dataset.go; BUILTIN[b.dataset.key] = b; });
+  var homeEditing = false, homeDragging = false;
   function renderCustomApps() {
+    if (homeDragging) return;
     var grid = $("homeGrid");
     Array.prototype.forEach.call(grid.querySelectorAll(".app[data-link], #addAppBtn"), function (n) { n.remove(); });
+    var nodes = {}, keys = Object.keys(BUILTIN);
+    keys.forEach(function (k) { nodes[k] = BUILTIN[k]; });
+    var fresh = [];
     (state.links || []).forEach(function (l) {
       var b = document.createElement("button");
-      b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.title = l.name;
-      b.innerHTML = linkIconHTML(l) + '<span class="app-nm">' + esc(l.name) + "</span>";
-      grid.appendChild(b); wireIcon(b, l);
-      if (!l.icon && !l.iconTried) { l.iconTried = true; findSiteIcon(l); }
+      b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
+      b.innerHTML = linkIconHTML(l) + '<span class="app-nm">' + esc(l.name) + '</span><span class="app-del" role="button" aria-label="Remove ' + esc(l.name) + '">&#8722;</span>';
+      nodes[b.dataset.key] = b; keys.push(b.dataset.key); fresh.push([b, l]);
     });
+    var saved = (state.homeOrder && Array.isArray(state.homeOrder.order)) ? state.homeOrder.order : [];
+    var order = saved.filter(function (k) { return nodes[k]; });
+    keys.forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    order.forEach(function (k) { grid.appendChild(nodes[k]); });
+    fresh.forEach(function (p) { wireIcon(p[0], p[1]); if (!p[1].icon && !p[1].iconTried) { p[1].iconTried = true; findSiteIcon(p[1]); } });
     var add = document.createElement("button");
     add.type = "button"; add.className = "app"; add.id = "addAppBtn";
     add.innerHTML = '<span class="app-ic ic-add">+</span><span class="app-nm">Add App</span>';
     grid.appendChild(add);
   }
+  function saveHomeOrder() {
+    var keys = Array.prototype.map.call($("homeGrid").querySelectorAll(".app[data-key]"), function (b) { return b.dataset.key; });
+    state.homeOrder = { order: keys, updatedAt: Date.now() };
+    save();
+  }
+  function setHomeEditing(on) {
+    homeEditing = !!on;
+    $("homeGrid").classList.toggle("editing", homeEditing);
+    $("homeDone").hidden = !homeEditing;
+  }
+  function homeEditOff() { if (homeEditing) setHomeEditing(false); }
   function linkModal(id) {
     var l = id ? state.links.filter(function (x) { return x.id === id; })[0] : null, color = l ? (l.color || 0) : Math.floor(Math.random() * APP_COLORS.length);
     openModal(l ? "Edit App" : "Add App",
@@ -1038,22 +1056,93 @@
       }
     });
   }
-  // tap opens the site; press and hold (or right-click) to edit or remove
-  var pressT = null, pressed = false;
-  $("homeGrid").addEventListener("pointerdown", function (e) {
-    var b = e.target.closest(".app[data-link]"); if (!b) return;
-    pressed = false; clearTimeout(pressT);
-    pressT = setTimeout(function () { pressed = true; try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {} linkModal(b.dataset.link); }, 550);
-  });
-  ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { $("homeGrid").addEventListener(ev, function () { clearTimeout(pressT); }); });
-  $("homeGrid").addEventListener("contextmenu", function (e) { var b = e.target.closest(".app[data-link]"); if (!b) return; e.preventDefault(); clearTimeout(pressT); pressed = true; linkModal(b.dataset.link); });
-  $("homeGrid").addEventListener("click", function (e) {
-    if (e.target.closest("#addAppBtn")) { linkModal(null); return; }
-    var b = e.target.closest(".app[data-link]"); if (!b) return;
-    if (pressed) { pressed = false; return; }
-    var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0];
-    if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer");
-  });
+  // tap opens; press and hold makes icons wiggle; while wiggling, drag to move, tap your own link icons to edit, − to remove
+  (function () {
+    var grid = $("homeGrid"), press = null, suppressClick = false;
+    var done = document.createElement("button");
+    done.type = "button"; done.id = "homeDone"; done.className = "home-done"; done.textContent = "Done"; done.hidden = true;
+    grid.parentNode.insertBefore(done, grid);
+    done.addEventListener("click", function () { setHomeEditing(false); });
+    function place(el, e) {
+      el.style.transform = "none";
+      var r = el.getBoundingClientRect();
+      el.style.transform = "translate(" + (e.clientX - press.offX - r.left) + "px," + (e.clientY - press.offY - r.top) + "px) scale(1.12)";
+    }
+    function startDrag(e) {
+      press.drag = true; homeDragging = true;
+      var r = press.el.getBoundingClientRect();
+      press.offX = press.x - r.left; press.offY = press.y - r.top;
+      press.el.classList.add("dragging");
+      try { grid.setPointerCapture(e.pointerId); } catch (er) {}
+      place(press.el, e);
+    }
+    function moveDrag(e) {
+      var el = press.el;
+      var hit = document.elementFromPoint(e.clientX, e.clientY);
+      var t = hit && hit.closest ? hit.closest(".app[data-key]") : null;
+      if (t && t !== el && t.parentNode === grid) {
+        var items = Array.prototype.slice.call(grid.querySelectorAll(".app[data-key]"));
+        if (items.indexOf(t) > items.indexOf(el)) grid.insertBefore(el, t.nextSibling); else grid.insertBefore(el, t);
+      }
+      place(el, e);
+    }
+    function endPress(cancelled) {
+      if (!press) return;
+      clearTimeout(press.timer);
+      if (press.drag) {
+        press.el.classList.remove("dragging"); press.el.style.transform = "";
+        homeDragging = false; suppressClick = true;
+        if (!cancelled) saveHomeOrder(); else saveHomeOrder();
+      }
+      press = null;
+    }
+    grid.addEventListener("pointerdown", function (e) {
+      if (e.button && e.button !== 0) return;
+      var el = e.target.closest(".app[data-key]"); if (!el || e.target.closest(".app-del")) return;
+      press = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, armed: homeEditing, timer: null };
+      if (!homeEditing) press.timer = setTimeout(function () {
+        if (!press) return;
+        setHomeEditing(true); press.armed = true; suppressClick = true;
+        try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {}
+      }, 500);
+    });
+    grid.addEventListener("pointermove", function (e) {
+      if (!press || e.pointerId !== press.id) return;
+      if (!press.drag) {
+        if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 8) {
+          if (press.armed) startDrag(e); else { clearTimeout(press.timer); press = null; }
+        }
+        return;
+      }
+      e.preventDefault(); moveDrag(e);
+    });
+    grid.addEventListener("pointerup", function () { endPress(false); });
+    grid.addEventListener("pointercancel", function () { endPress(true); });
+    grid.addEventListener("contextmenu", function (e) { if (e.target.closest(".app")) { e.preventDefault(); if (press) clearTimeout(press.timer); setHomeEditing(true); suppressClick = true; } });
+    grid.addEventListener("click", function (e) {
+      if (suppressClick) { suppressClick = false; return; }
+      var del = e.target.closest(".app-del");
+      if (del) {
+        var lk = state.links.filter(function (x) { return x.id === del.closest(".app").dataset.link; })[0]; if (!lk) return;
+        openModal("Remove App", '<p class="modalsub">Remove "' + esc(lk.name) + '" from your home screen?</p><div class="m-actions"><button class="btn" id="rmNo" type="button">Cancel</button><button class="btn danger-solid" id="rmYes" type="button">Remove</button></div>', function (m) {
+          m.querySelector("#rmNo").onclick = closeModal;
+          m.querySelector("#rmYes").onclick = function () { state.links = state.links.filter(function (x) { return x.id !== lk.id; }); save(); closeModal(); renderHome(); toast("App removed"); };
+        });
+        return;
+      }
+      if (e.target.closest("#addAppBtn")) { setHomeEditing(false); linkModal(null); return; }
+      var b = e.target.closest(".app[data-key]"); if (!b) return;
+      if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
+      if (b.dataset.link) {
+        var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0];
+        if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer");
+        return;
+      }
+      var go = b.dataset.go;
+      if (go === "settings") { settingsModal(); return; }
+      showTab(go);
+    });
+  })();
   $("brandHome").addEventListener("click", function () { showTab("home"); });
   $("backHome").addEventListener("click", function () { showTab("home"); });
   setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);

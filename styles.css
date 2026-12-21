@@ -455,3 +455,16 @@ body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
 .lk-col{width:34px;height:34px;border-radius:10px;border:3px solid transparent}
 .lk-col.on{border-color:var(--text)}
 .app{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* Home icons: wiggle mode and dragging */
+.home-done{position:absolute;right:4px;top:6px;z-index:31;min-height:34px;padding:0 16px;border-radius:999px;background:var(--blue);color:#fff;font-weight:700;font-size:15px}
+#view-home{position:relative}
+.home-grid.editing{touch-action:none}
+.home-grid.editing .app:not(#addAppBtn) .app-ic{animation:wiggle .28s ease-in-out infinite alternate}
+.home-grid.editing .app:nth-child(even):not(#addAppBtn) .app-ic{animation-delay:-.14s}
+@keyframes wiggle{from{transform:rotate(-2.2deg)}to{transform:rotate(2.2deg)}}
+.app-del{display:none;position:absolute;top:-4px;left:calc(50% - 40px);width:24px;height:24px;border-radius:50%;background:#6B7280;color:#fff;font-size:18px;font-weight:700;line-height:22px;text-align:center;border:2px solid var(--bg);z-index:2}
+.app{position:relative}
+.home-grid.editing .app-del{display:block}
+.app.dragging{z-index:40;pointer-events:none;transition:none;opacity:.92}
+.app.dragging .app-ic{animation:none;box-shadow:0 10px 24px rgba(0,0,0,.45)}
