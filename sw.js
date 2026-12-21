@@ -1,5 +1,5 @@
-var CACHE = "player-hub-v8";
-var FILES = ["./", "index.html", "styles.css?v=5", "app.js?v=5", "sync.js?v=4", "games.js?v=3", "friends.js?v=4", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
+var CACHE = "player-hub-v10";
+var FILES = ["./", "index.html", "styles.css?v=7", "app.js?v=7", "sync.js?v=5", "games.js?v=4", "friends.js?v=5", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.concat(["https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js", "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"].map(function (u) { return new Request(u, { mode: "no-cors" }); }))).catch(function () { return c.addAll(FILES); }); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf("player-hub-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener("fetch", function (e) {

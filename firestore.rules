@@ -30,6 +30,14 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == me();
     }
 
+    // Chip balance and last-seen time: only that person and their friends can read it.
+    match /presence/{uid} {
+      allow read: if signedIn() && (me() == uid || isFriendOf(uid, me()));
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['chips', 'lastSeen'])
+        && request.resource.data.chips is number && request.resource.data.lastSeen is number;
+    }
+
     // Friend requests: only the two people involved can see them. Blocked people can't send one.
     match /friendRequests/{rid} {
       allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());

@@ -42,7 +42,7 @@
       goals: Array.isArray(st.goals) ? clone(st.goals) : [],
       tasks: Array.isArray(st.tasks) ? clone(st.tasks) : [],
       folders: Array.isArray(st.folders) ? clone(st.folders) : [],
-      chips: { balance: st.chips && isFinite(Number(st.chips.balance)) ? Number(st.chips.balance) : 500, updatedAt: num(st.chips && st.chips.updatedAt), settled: (st.chips && st.chips.settled) || "" },
+      chips: { balance: st.chips && isFinite(Number(st.chips.balance)) ? Number(st.chips.balance) : 500, updatedAt: num(st.chips && st.chips.updatedAt), settled: (st.chips && st.chips.settled) || "", lastDaily: (st.chips && st.chips.lastDaily) || "" },
       done: st.done && typeof st.done === "object" ? clone(st.done) : {},
       doneAt: st.doneAt && typeof st.doneAt === "object" ? clone(st.doneAt) : {},
       days: st.days && typeof st.days === "object" ? clone(st.days) : {}

@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "" } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -36,7 +36,7 @@
     ["banks", "goals", "tasks", "folders"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.chips && typeof d.chips === "object") {
       var cb = Number(d.chips.balance);
-      s.chips = { balance: isFinite(cb) ? Math.max(0, Math.floor(cb)) : 500, updatedAt: typeof d.chips.updatedAt === "number" ? d.chips.updatedAt : 0, settled: String(d.chips.settled || "") };
+      s.chips = { balance: isFinite(cb) ? Math.max(0, Math.floor(cb)) : 500, updatedAt: typeof d.chips.updatedAt === "number" ? d.chips.updatedAt : 0, settled: String(d.chips.settled || ""), lastDaily: String(d.chips.lastDaily || "") };
     }
     if (d.done && typeof d.done === "object") s.done = d.done;
     if (d.days && typeof d.days === "object") s.days = d.days;
@@ -899,12 +899,15 @@
     profileName: function () { return state.profile.name || ""; },
     getChips: function () { return state.chips.balance; },
     chipsSettled: function () { return state.chips.settled || ""; },
+    chipsLastDaily: function () { return state.chips.lastDaily || ""; },
     // play chips only (never real money); the latest change wins when syncing
-    setChips: function (balance, settled) {
+    setChips: function (balance, settled, lastDaily) {
       state.chips.balance = Math.max(0, Math.floor(Number(balance) || 0));
       if (settled != null) state.chips.settled = String(settled);
+      if (lastDaily != null) state.chips.lastDaily = String(lastDaily);
       state.chips.updatedAt = Date.now();
       save();
+      if (window.PlayerHubFriends && window.PlayerHubFriends.chipsChanged) window.PlayerHubFriends.chipsChanged();
     }
   };
   window.addEventListener("resize", fitTotal);

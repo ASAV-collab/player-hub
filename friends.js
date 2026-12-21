@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var H = null;
   var esc = function (s) { return H.esc(s); };
-  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0, error: "", setupSeq: 0 };
+  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0, error: "", setupSeq: 0, presence: {}, presUnsub: {} };
 
   function fb() { return window.PlayerHubSync && window.PlayerHubSync.fb ? window.PlayerHubSync.fb() : { db: null, user: null }; }
   function db() { return fb().db; }
@@ -55,9 +55,53 @@
       .catch(function () { H.toast("Couldn't change your name right now"); });
   }
 
+  // ---------------- presence (chips + last seen; only friends can read it) ----------------
+  var ONLINE_MS = 3 * 60 * 1000, beatT = null, lastBeat = 0, chipT = null;
+  function presRef(uid) { return db().collection("presence").doc(uid); }
+  function beat() {
+    if (!F.user || !F.profile || document.hidden) return;
+    lastBeat = Date.now();
+    presRef(me()).set({ chips: Math.max(0, Math.floor(Number(H.getChips()) || 0)), lastSeen: lastBeat }).catch(function (e) { console.warn("Player Hub presence update failed:", e && e.code ? e.code : e); });
+  }
+  function startPresence() {
+    stopPresence();
+    beat();
+    beatT = setInterval(beat, 2 * 60 * 1000);
+  }
+  function stopPresence() { if (beatT) { clearInterval(beatT); beatT = null; } }
+  function chipsChanged() { clearTimeout(chipT); chipT = setTimeout(beat, 1500); }
+  function syncPresenceListeners() {
+    var want = {};
+    friendList("friend").forEach(function (f) { want[f.uid] = 1; });
+    Object.keys(F.presUnsub).forEach(function (uid) { if (!want[uid]) { try { F.presUnsub[uid](); } catch (e) {} delete F.presUnsub[uid]; delete F.presence[uid]; } });
+    Object.keys(want).forEach(function (uid) {
+      if (F.presUnsub[uid]) return;
+      F.presUnsub[uid] = presRef(uid).onSnapshot(function (d) { F.presence[uid] = d.exists ? d.data() : null; render(); }, function () {
+        // usually means they haven't finished adding me back yet: try again shortly
+        F.presence[uid] = null; delete F.presUnsub[uid];
+        setTimeout(function () { if (F.user && F.friends[uid] && F.friends[uid].status === "friend") syncPresenceListeners(); }, 5000);
+      });
+    });
+  }
+  function stopPresenceListeners() { Object.keys(F.presUnsub).forEach(function (uid) { try { F.presUnsub[uid](); } catch (e) {} }); F.presUnsub = {}; F.presence = {}; }
+  function agoText(t) {
+    var s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m ago";
+    if (s < 86400) return Math.round(s / 3600) + "h ago";
+    return Math.round(s / 86400) + "d ago";
+  }
+  function presenceHTML(uid) {
+    var p = F.presence[uid];
+    if (!p) return '<span class="fr-meta"><span class="odot off"></span>Offline</span>';
+    var online = p.lastSeen && Date.now() - p.lastSeen < ONLINE_MS;
+    return '<span class="fr-meta"><span class="odot' + (online ? " on" : " off") + '"></span>' + (online ? "Online" : p.lastSeen ? "Last seen " + agoText(p.lastSeen) : "Offline") +
+      (typeof p.chips === "number" ? " &middot; &#129689; " + p.chips.toLocaleString("en-US") : "") + "</span>";
+  }
+
   // ---------------- listeners ----------------
   function stopAll() {
     F.unsub.forEach(function (u) { try { u(); } catch (e) {} }); F.unsub = [];
+    stopPresence(); stopPresenceListeners();
     if (F.unsubMsgs) { try { F.unsubMsgs(); } catch (e) {} F.unsubMsgs = null; }
     F.setupFor = ""; F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.search = ""; F.results = []; F.view = "list"; F.chatWith = null; F.msgs = [];
   }
@@ -66,7 +110,7 @@
   function startListeners() {
     var uid = me();
     F.unsub.push(friendsCol(uid).onSnapshot(function (qs) {
-      var m = {}; qs.forEach(function (d) { m[d.id] = d.data(); }); F.friends = m; reconcile(); render();
+      var m = {}; qs.forEach(function (d) { m[d.id] = d.data(); }); F.friends = m; reconcile(); syncPresenceListeners(); render();
     }, warn("friends")));
     F.unsub.push(reqCol().where("to", "==", uid).onSnapshot(function (qs) {
       var m = {}; qs.forEach(function (d) { m[d.id] = d.data(); }); F.incoming = m; reconcile(); render();
@@ -299,7 +343,7 @@
     h += '<section class="panel"><div class="sec-head"><h2>Your Friends</h2></div>';
     h += fr.length ? fr.map(function (f) {
       var dot = unread(chatId(me(), f.uid)) ? '<span class="udot" aria-label="New message"></span>' : "";
-      return '<div class="frow"><span class="fr-name">' + dot + esc(f.name) + '</span>' +
+      return '<div class="frow"><span class="fr-name fr-col"><span>' + dot + esc(f.name) + "</span>" + presenceHTML(f.uid) + "</span>" +
         '<button class="btn sm" type="button" data-f="invite" data-id="' + esc(f.uid) + '">&#127183; Invite</button>' +
         '<button class="btn primary sm" type="button" data-f="chat" data-id="' + esc(f.uid) + '">&#128172; Chat</button>' +
         '<button class="rbtn" type="button" data-f="more" data-id="' + esc(f.uid) + '" aria-label="More options">&#8943;</button></div>';
@@ -386,7 +430,7 @@
     var timer = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 15000); });
     Promise.race([ensureProfile(), timer]).then(function () {
       if (F.user !== u || seq !== F.setupSeq) return;
-      startListeners(); render();
+      startListeners(); startPresence(); render();
     }).catch(function (e) {
       if (F.user !== u || seq !== F.setupSeq) return;
       console.warn("Player Hub friend profile setup failed:", e && e.code ? e.code : e);
@@ -405,6 +449,8 @@
   function start() {
     H = window.PlayerHub; if (!H || !root()) return;
     root().addEventListener("click", onClick);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && Date.now() - lastBeat > 60000) beat(); });
+    setInterval(function () { if (F.view === "list" && !$("view-friends").hidden && !(document.activeElement && document.activeElement.id === "addFriendIn")) render(); }, 30000);
     root().addEventListener("input", function (e) { if (e.target && e.target.id === "addFriendIn") onSearchInput(e.target.value); });
     root().addEventListener("keydown", function (e) {
       if (e.key !== "Enter" || !e.target) return;
@@ -418,6 +464,7 @@
   window.PlayerHubFriends = {
     show: function () { render(); },
     myName: myName,
+    chipsChanged: function () { chipsChanged(); },
     pickFriendToInvite: function (code) {
       if (!F.user) { H.toast("Sign in to invite friends"); return; }
       pickModal("Invite a friend", friendList("friend").map(function (f) { return { label: f.name, value: f.uid }; }), function (uid) { sendInvite(uid, code); });

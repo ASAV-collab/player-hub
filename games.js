@@ -59,6 +59,13 @@
 
   // ---------------- chips ----------------
   function chips() { return H.getChips(); }
+  var DAILY = 500;
+  // the daily bonus resets at midnight Central time for everyone
+  function todayCentral() {
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+    catch (e) { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  }
+  function dailyReady() { return H.chipsLastDaily() !== todayCentral(); }
   function addChips(delta, settled) { H.setChips(chips() + delta, settled); }
 
   // ---------------- view state ----------------
@@ -71,6 +78,7 @@
     var broke = c < 1 && !(view === "bj-single" && SP.phase === "play");
     return '<div class="chipbar"><div><div class="chip-lbl">PLAY CHIPS</div><div class="chip-amt">&#129689; ' + c.toLocaleString("en-US") + '</div></div>' +
       '<div class="chip-note">Play money for games only.<br>Not your real balance.</div></div>' +
+      (dailyReady() ? '<button class="btn gold-btn wide" type="button" data-g="daily">&#127873; Claim your daily ' + DAILY + " chips</button>" : '<div class="daily-done">Daily ' + DAILY + " chips claimed \u2014 come back tomorrow</div>") +
       (broke ? '<button class="btn gold-btn wide" type="button" data-g="refill">Out of chips \u2014 get ' + START_CHIPS + " free chips</button>" : "");
   }
   function render() {
@@ -357,6 +365,7 @@
   function onClick(e) {
     var b = e.target.closest("[data-g]"); if (!b || b.disabled) return;
     var g = b.dataset.g;
+    if (g === "daily") { if (dailyReady()) { H.setChips(chips() + DAILY, null, todayCentral()); H.toast("+" + DAILY + " daily chips!"); } render(); return; }
     if (g === "refill") { if (chips() < 1) { H.setChips(START_CHIPS); H.toast("Here are " + START_CHIPS + " free play chips"); } render(); return; }
     if (g === "open-bj" || g === "back-menu") { view = "bj-menu"; render(); return; }
     if (g === "back-lobby") { view = "lobby"; render(); return; }
