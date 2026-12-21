@@ -92,10 +92,10 @@
   }
   function presenceHTML(uid) {
     var p = F.presence[uid];
-    if (!p) return '<span class="fr-meta"><span class="odot off"></span>Offline</span>';
+    if (!p) return '<span class="fr-meta"><span class="odot off"></span>Offline &middot; &#129689; \u2014</span>';
     var online = p.lastSeen && Date.now() - p.lastSeen < ONLINE_MS;
     return '<span class="fr-meta"><span class="odot' + (online ? " on" : " off") + '"></span>' + (online ? "Online" : p.lastSeen ? "Last seen " + agoText(p.lastSeen) : "Offline") +
-      (typeof p.chips === "number" ? " &middot; &#129689; " + p.chips.toLocaleString("en-US") : "") + "</span>";
+      " &middot; &#129689; " + (typeof p.chips === "number" ? p.chips.toLocaleString("en-US") : "\u2014") + "</span>";
   }
 
   // ---------------- listeners ----------------
