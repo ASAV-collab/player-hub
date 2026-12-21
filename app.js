@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -33,7 +33,7 @@
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
-    ["banks", "goals", "tasks", "folders"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    ["banks", "goals", "tasks", "folders", "links"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.chips && typeof d.chips === "object") {
       var cb = Number(d.chips.balance);
       s.chips = { balance: isFinite(cb) ? Math.max(0, Math.floor(cb)) : 500, updatedAt: typeof d.chips.updatedAt === "number" ? d.chips.updatedAt : 0, settled: String(d.chips.settled || ""), lastDaily: String(d.chips.lastDaily || "") };
@@ -76,13 +76,14 @@
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
     (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
+    (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n, i) { map["note:" + n.id] = JSON.stringify([k, n.text, n.color || 0, !!n.starred, i]); }); });
     return map;
   }
   function eachRecord(st, fn) {
     fn(st.profile, "profile");
-    ["banks", "goals", "tasks", "folders"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    ["banks", "goals", "tasks", "folders", "links"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
   }
   // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
@@ -868,6 +869,7 @@
     applyState: function (next) {
       var theme = state.theme, sound = state.sound;
       if (next && typeof next === "object" && !Array.isArray(next.folders)) next.folders = [];
+      if (next && typeof next === "object" && !Array.isArray(next.links)) next.links = [];
       state = normalize(next);
       state.theme = theme; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
@@ -931,6 +933,7 @@
     $("homeWidget").innerHTML = '<div class="hw"><b>' + dn + "/" + tot + '</b><span>Tasks today</span></div>' +
       '<div class="hw"><b>&#128293; ' + streak() + '</b><span>Day streak</span></div>' +
       '<div class="hw"><b>&#129689; ' + state.chips.balance.toLocaleString("en-US") + '</b><span>Play chips</span></div>';
+    renderCustomApps();
   }
   $("homeGrid").addEventListener("click", function (e) {
     var b = e.target.closest("[data-go]"); if (!b) return;
@@ -938,6 +941,118 @@
     if (go === "settings") { settingsModal(); return; }
     if (go === "card-profile") { showTab("card"); return; }
     showTab(go);
+  });
+  // ---------- custom link apps ("+ Add App"), saved only in your own account ----------
+  var APP_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#64748B"];
+  function cleanUrl(raw) {
+    var s = String(raw || "").trim(); if (!s) return null;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = "https://" + s;
+    try { var u = new URL(s); if (u.protocol !== "https:" || !u.hostname || u.hostname.indexOf(".") < 0) return null; return u.href; } catch (e) { return null; }
+  }
+  function iconCandidates(l) {
+    var out = [];
+    if (l.icon) out.push(l.icon);
+    try {
+      var u = new URL(l.url), dir = u.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
+      ["apple-touch-icon.png", "favicon.png", "favicon.ico", "images/favicon.ico", "icon-192.png"].forEach(function (f) { out.push(dir + f); });
+      out.push(u.origin + "/apple-touch-icon.png", u.origin + "/favicon.ico");
+    } catch (e) {}
+    return out.filter(function (x, i, a) { return a.indexOf(x) === i; });
+  }
+  // look at the site's own page for its logo (works when the site allows it, like GitHub Pages)
+  function findSiteIcon(l) {
+    if (!window.fetch || l.icon) return;
+    fetch(l.url, { mode: "cors", credentials: "omit" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (html) {
+      if (!html) return;
+      var doc = new DOMParser().parseFromString(html, "text/html"), best = null;
+      Array.prototype.forEach.call(doc.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"],link[rel="shortcut icon"]'), function (el) {
+        var href = el.getAttribute("href"); if (!href) return;
+        var rel = (el.getAttribute("rel") || "").toLowerCase();
+        if (!best || rel.indexOf("apple-touch") >= 0 || (/\.svg$/i.test(href) && best.rel.indexOf("apple") < 0)) best = { href: href, rel: rel };
+      });
+      if (!best) return;
+      var abs; try { abs = new URL(best.href, l.url).href; } catch (e) { return; }
+      if (!/^https:/.test(abs)) return;
+      var cur = state.links.filter(function (x) { return x.id === l.id; })[0];
+      if (cur && !cur.icon) { cur.icon = abs; save(); renderHome(); }
+    }).catch(function () {});
+  }
+  function linkIconHTML(l) {
+    var letter = esc((l.name || "?").trim().charAt(0).toUpperCase() || "?");
+    return '<span class="app-ic ic-link" style="background:' + APP_COLORS[(l.color || 0) % APP_COLORS.length] + '"><span class="lk-letter">' + letter + '</span>' +
+      '<img class="lk-img" alt="" referrerpolicy="no-referrer" data-i="0"></span>';
+  }
+  function wireIcon(btn, l) {
+    var img = btn.querySelector(".lk-img"), list = iconCandidates(l), i = 0;
+    if (!img || !list.length) { if (img) img.remove(); return; }
+    img.onload = function () { if (img.naturalWidth > 8) btn.querySelector(".app-ic").classList.add("has-img"); else img.onerror(); };
+    img.onerror = function () { i++; if (i < list.length) img.src = list[i]; else img.remove(); };
+    img.src = list[0];
+  }
+  function renderCustomApps() {
+    var grid = $("homeGrid");
+    Array.prototype.forEach.call(grid.querySelectorAll(".app[data-link], #addAppBtn"), function (n) { n.remove(); });
+    (state.links || []).forEach(function (l) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.title = l.name;
+      b.innerHTML = linkIconHTML(l) + '<span class="app-nm">' + esc(l.name) + "</span>";
+      grid.appendChild(b); wireIcon(b, l);
+      if (!l.icon && !l.iconTried) { l.iconTried = true; findSiteIcon(l); }
+    });
+    var add = document.createElement("button");
+    add.type = "button"; add.className = "app"; add.id = "addAppBtn";
+    add.innerHTML = '<span class="app-ic ic-add">+</span><span class="app-nm">Add App</span>';
+    grid.appendChild(add);
+  }
+  function linkModal(id) {
+    var l = id ? state.links.filter(function (x) { return x.id === id; })[0] : null, color = l ? (l.color || 0) : Math.floor(Math.random() * APP_COLORS.length);
+    openModal(l ? "Edit App" : "Add App",
+      '<p class="modalsub">Add a link to any website. It shows up as its own icon, saved only to your account.</p>' +
+      '<label class="fld"><span>Name</span><input id="lkName" type="text" maxlength="20" autocomplete="off" placeholder="e.g. My Site" value="' + esc(l ? l.name : "") + '"></label>' +
+      '<label class="fld"><span>Link</span><input id="lkUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://example.com" value="' + esc(l ? l.url : "") + '"></label>' +
+      '<label class="fld"><span>Logo link (optional)</span><input id="lkIcon" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Leave empty to use the site\'s own logo" value="' + esc(l && l.iconManual ? l.icon : "") + '"></label>' +
+      '<div class="fld"><span>Color (if no logo)</span><div class="lk-colors">' + APP_COLORS.map(function (c, i) { return '<button type="button" class="lk-col' + (i === color ? " on" : "") + '" data-c="' + i + '" style="background:' + c + '" aria-label="Color ' + (i + 1) + '"></button>'; }).join("") + "</div></div>" +
+      '<p class="err" id="lkErr" hidden></p>' +
+      '<div class="m-actions"><button class="btn" id="lkCancel" type="button">Cancel</button><button class="btn primary" id="lkSave" type="button">Save</button></div>' +
+      (l ? '<div class="danger-zone"><button class="btn danger wide" id="lkDel" type="button">Remove App</button><div id="lkAsk" hidden><p class="modalsub" style="margin-top:10px">Remove "' + esc(l.name) + '" from your home screen?</p><div class="m-actions"><button class="btn" id="lkNo" type="button">Keep</button><button class="btn danger-solid" id="lkYes" type="button">Remove</button></div></div></div>' : ""), function (m) {
+      Array.prototype.forEach.call(m.querySelectorAll(".lk-col"), function (b) { b.onclick = function () { color = +b.dataset.c; Array.prototype.forEach.call(m.querySelectorAll(".lk-col"), function (x) { x.classList.toggle("on", x === b); }); }; });
+      var err = function (t) { m.querySelector("#lkErr").textContent = t; m.querySelector("#lkErr").hidden = !t; };
+      m.querySelector("#lkCancel").onclick = closeModal;
+      m.querySelector("#lkSave").onclick = function () {
+        var name = m.querySelector("#lkName").value.trim().slice(0, 20), url = cleanUrl(m.querySelector("#lkUrl").value);
+        var iconRaw = m.querySelector("#lkIcon").value.trim(), icon = iconRaw ? cleanUrl(iconRaw) : "";
+        if (!name) return err("Please enter a name.");
+        if (!url) return err("Please enter a website link that starts with https://");
+        if (iconRaw && !icon) return err("The logo link needs to start with https://");
+        if (l) {
+          var urlChanged = l.url !== url;
+          l.name = name; l.url = url; l.color = color;
+          if (icon) { l.icon = icon; l.iconManual = true; } else if (l.iconManual || urlChanged) { l.icon = ""; l.iconManual = false; l.iconTried = false; }
+        } else state.links.push({ id: uid(), name: name, url: url, color: color, icon: icon || "", iconManual: !!icon });
+        save(); closeModal(); renderHome(); toast(l ? "App updated" : name + " added to your home screen");
+      };
+      if (l) {
+        m.querySelector("#lkDel").onclick = function () { m.querySelector("#lkDel").hidden = true; m.querySelector("#lkAsk").hidden = false; };
+        m.querySelector("#lkNo").onclick = function () { m.querySelector("#lkDel").hidden = false; m.querySelector("#lkAsk").hidden = true; };
+        m.querySelector("#lkYes").onclick = function () { state.links = state.links.filter(function (x) { return x.id !== l.id; }); save(); closeModal(); renderHome(); toast("App removed"); };
+      }
+    });
+  }
+  // tap opens the site; press and hold (or right-click) to edit or remove
+  var pressT = null, pressed = false;
+  $("homeGrid").addEventListener("pointerdown", function (e) {
+    var b = e.target.closest(".app[data-link]"); if (!b) return;
+    pressed = false; clearTimeout(pressT);
+    pressT = setTimeout(function () { pressed = true; try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {} linkModal(b.dataset.link); }, 550);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { $("homeGrid").addEventListener(ev, function () { clearTimeout(pressT); }); });
+  $("homeGrid").addEventListener("contextmenu", function (e) { var b = e.target.closest(".app[data-link]"); if (!b) return; e.preventDefault(); clearTimeout(pressT); pressed = true; linkModal(b.dataset.link); });
+  $("homeGrid").addEventListener("click", function (e) {
+    if (e.target.closest("#addAppBtn")) { linkModal(null); return; }
+    var b = e.target.closest(".app[data-link]"); if (!b) return;
+    if (pressed) { pressed = false; return; }
+    var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0];
+    if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer");
   });
   $("brandHome").addEventListener("click", function () { showTab("home"); });
   $("backHome").addEventListener("click", function () { showTab("home"); });
