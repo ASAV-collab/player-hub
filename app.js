@@ -24,6 +24,7 @@
     if (!d || typeof d !== "object") return s;
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
+    if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
     ["banks", "goals", "tasks"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.done && typeof d.done === "object") s.done = d.done;
     if (d.days && typeof d.days === "object") s.days = d.days;
