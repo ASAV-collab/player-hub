@@ -156,8 +156,12 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    if (tab === "workout") { setTimerOpen(true); if ($("pushBody")) { $("pushBody").hidden = false; $("pushDrop").setAttribute("aria-expanded", "true"); } }
     document.body.classList.toggle("at-home", tab === "home");
+    var TITLES = { card: "Money", tasks: "Tasks", workout: "Workout", cal: "Calendar", games: "Games", friends: "Friends" };
+    $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
+    $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
     if (tab === "home") renderHome();
     Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.classList.toggle("on", b.dataset.tab === tab); });
     window.scrollTo(0, 0);
@@ -614,10 +618,9 @@
     T.mode = "countdown"; T.running = false; stopTick();
     T.duration = Math.max(1, Math.round(x.duration || 0)) * 1000; T.remaining = T.duration;
     T.linked = x.id; T.linkedTitle = x.title;
-    showTab("tasks");
-    setTimerOpen(true);
+    showTab("workout");
     timerStart();
-    $("timerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    if ($("timerPanel").scrollIntoView) $("timerPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   $("timerDrop").addEventListener("click", function () { setTimerOpen($("timerBody").hidden); });
   $("alarmStop").addEventListener("click", stopAlarm);
@@ -932,13 +935,11 @@
     var b = e.target.closest("[data-go]"); if (!b) return;
     var go = b.dataset.go;
     if (go === "settings") { settingsModal(); return; }
-    if (go === "timer") { showTab("tasks"); setTimerOpen(true); return; }
-    if (go === "pushups") { showTab("tasks"); if ($("pushBody") && $("pushBody").hidden) $("pushDrop").click(); if ($("pushPanel").scrollIntoView) $("pushPanel").scrollIntoView({ block: "start" }); return; }
-    if (go === "blackjack") { showTab("games"); if (window.PlayerHubGames && window.PlayerHubGames.openBlackjack) window.PlayerHubGames.openBlackjack(); return; }
     if (go === "card-profile") { showTab("card"); return; }
     showTab(go);
   });
   $("brandHome").addEventListener("click", function () { showTab("home"); });
+  $("backHome").addEventListener("click", function () { showTab("home"); });
   setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden && currentTab === "home") renderHome(); });
   showTab("home");

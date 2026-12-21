@@ -15,12 +15,14 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=12">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
 <header class="topbar">
   <button class="brand" id="brandHome" type="button" aria-label="Home"><img src="icon-192.png" alt="" width="30" height="30"><span>Player Hub</span></button>
+  <button class="backhome" id="backHome" type="button" hidden><span aria-hidden="true">&#8249;</span> Home</button>
+  <h1 class="apptitle" id="appTitle" hidden></h1>
   <div class="topbtns">
     <button class="syncbtn" id="syncBtn" type="button">Sign In / Sync</button>
     <span class="syncpill" id="syncPill" hidden>Synced</span>
@@ -38,11 +40,9 @@
     <div class="home-grid" id="homeGrid">
       <button class="app" type="button" data-go="card"><span class="app-ic ic-money">&#128176;</span><span class="app-nm">Money</span></button>
       <button class="app" type="button" data-go="tasks"><span class="app-ic ic-tasks">&#9989;</span><span class="app-nm">Tasks</span></button>
-      <button class="app" type="button" data-go="timer"><span class="app-ic ic-timer">&#9201;&#65039;</span><span class="app-nm">Timer</span></button>
-      <button class="app" type="button" data-go="pushups"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Pushups</span></button>
+      <button class="app" type="button" data-go="workout"><span class="app-ic ic-push">&#128170;</span><span class="app-nm">Workout</span></button>
       <button class="app" type="button" data-go="cal"><span class="app-ic ic-cal"><span class="cal-mon" id="icMon">DEC</span><span class="cal-day" id="icDay">21</span></span><span class="app-nm">Calendar</span></button>
       <button class="app" type="button" data-go="games"><span class="app-ic ic-games">&#127918;</span><span class="app-nm">Games</span></button>
-      <button class="app" type="button" data-go="blackjack"><span class="app-ic ic-bj">&#127183;</span><span class="app-nm">Blackjack</span></button>
       <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
       <button class="app" type="button" data-go="settings"><span class="app-ic ic-set">&#9881;&#65039;</span><span class="app-nm">Settings</span></button>
     </div>
@@ -87,70 +87,7 @@
   </section>
 
   <!-- ============ DAILY TASKS & TIMER ============ -->
-  <section class="view" id="view-tasks" aria-label="Daily Tasks and Timer" hidden>
-    <section class="panel timer" id="timerPanel">
-      <button type="button" class="timer-drop" id="timerDrop" aria-expanded="false" aria-controls="timerBody">
-        <span class="td-title">&#9201;&#65039; Timer</span>
-        <span class="td-peek" id="timerPeek">00:00</span>
-        <span class="td-caret" aria-hidden="true">&#9662;</span>
-      </button>
-      <button type="button" class="btn danger-solid big wide alarm-stop" id="alarmStop" hidden>&#128277; Stop Alarm</button>
-      <div class="timer-body" id="timerBody" hidden>
-      <div class="sec-head">
-        <div class="seg sm-seg" role="group" aria-label="Timer mode">
-          <button type="button" class="seg-btn on" id="modeCount" data-mode="countdown">Countdown</button>
-          <button type="button" class="seg-btn" id="modeStop" data-mode="stopwatch">Stopwatch</button>
-        </div>
-      </div>
-      <div class="ring-wrap">
-        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
-          <circle class="ring-bg" cx="110" cy="110" r="98"></circle>
-          <circle class="ring-fg" id="ringFg" cx="110" cy="110" r="98"></circle>
-        </svg>
-        <div class="ring-center">
-          <div class="tdisp" id="timerDisp">00:00</div>
-          <div class="tlabel" id="timerLabel">Pick a time</div>
-        </div>
-      </div>
-      <div class="presets" id="presets">
-        <button type="button" class="preset" data-sec="30">30s</button>
-        <button type="button" class="preset" data-sec="45">45s</button>
-        <button type="button" class="preset" data-sec="60">1m</button>
-        <button type="button" class="preset" data-sec="120">2m</button>
-        <button type="button" class="preset" data-sec="300">5m</button>
-      </div>
-      <div class="custom" id="customRow">
-        <label>Min <input id="custMin" type="number" inputmode="numeric" min="0" max="999" placeholder="0"></label>
-        <label>Sec <input id="custSec" type="number" inputmode="numeric" min="0" max="59" placeholder="0"></label>
-        <button type="button" class="btn sm" id="setCustom">Set</button>
-      </div>
-      <div class="tctrls">
-        <button type="button" class="btn" id="timerReset">Reset</button>
-        <button type="button" class="btn primary big" id="timerToggle">Start</button>
-        <button type="button" class="btn" id="soundToggle" aria-pressed="true">&#128276; Sound</button>
-      </div>
-      </div>
-    </section>
-
-    <section class="panel timer" id="pushPanel">
-      <button type="button" class="timer-drop" id="pushDrop" aria-expanded="false" aria-controls="pushBody">
-        <span class="td-title">&#128170; Pushup Clock</span>
-        <span class="td-peek" id="pushPeek">0/25</span>
-        <span class="td-caret" aria-hidden="true">&#9662;</span>
-      </button>
-      <div class="timer-body" id="pushBody" hidden>
-        <div class="push-show"><div class="push-count" id="pushCount">0</div><div class="tlabel" id="pushLabel">Tap Start and get in position</div></div>
-        <div class="push-set">
-          <div class="push-opt"><span>Reps</span><button type="button" class="pbtn" data-p="reps-">&#8722;</button><b id="pushReps">25</b><button type="button" class="pbtn" data-p="reps+">+</button></div>
-          <div class="push-opt"><span>Pace</span><button type="button" class="pbtn" data-p="pace-">&#8722;</button><b id="pushPace">2.5s</b><button type="button" class="pbtn" data-p="pace+">+</button></div>
-        </div>
-        <div class="tctrls">
-          <button type="button" class="btn" id="pushReset">Reset</button>
-          <button type="button" class="btn primary big" id="pushToggle">Start</button>
-        </div>
-      </div>
-    </section>
-
+  <section class="view" id="view-tasks" aria-label="Daily Tasks" hidden>
     <section class="panel">
       <div class="sec-head"><h2>Daily Tasks</h2><div class="headbtns"><button class="btn sm" id="addFolder" type="button">+ Folder</button><button class="btn primary sm" id="addTask" type="button">+ Add Task</button></div></div>
       <div class="day-summary" id="taskSummary">0 of 0 done today</div>
@@ -195,6 +132,73 @@
       <div class="empty" id="savedEmpty">No saved notes yet.<br>Tap the &#9734; star on any note to pin it here.</div>
     </div>
   </section>
+  <!-- ============ WORKOUT (Pushup Clock + Timer) ============ -->
+  <section class="view solo" id="view-workout" aria-label="Workout" hidden>
+    <section class="panel timer" id="pushPanel">
+      <button type="button" class="timer-drop" id="pushDrop" aria-expanded="false" aria-controls="pushBody">
+        <span class="td-title">&#128170; Pushup Clock</span>
+        <span class="td-peek" id="pushPeek">0/25</span>
+        <span class="td-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <div class="timer-body" id="pushBody" hidden>
+        <div class="push-show"><div class="push-count" id="pushCount">0</div><div class="tlabel" id="pushLabel">Tap Start and get in position</div></div>
+        <div class="push-set">
+          <div class="push-opt"><span>Reps</span><button type="button" class="pbtn" data-p="reps-">&#8722;</button><b id="pushReps">25</b><button type="button" class="pbtn" data-p="reps+">+</button></div>
+          <div class="push-opt"><span>Pace</span><button type="button" class="pbtn" data-p="pace-">&#8722;</button><b id="pushPace">2.5s</b><button type="button" class="pbtn" data-p="pace+">+</button></div>
+        </div>
+        <div class="tctrls">
+          <button type="button" class="btn" id="pushReset">Reset</button>
+          <button type="button" class="btn primary big" id="pushToggle">Start</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel timer" id="timerPanel">
+      <button type="button" class="timer-drop" id="timerDrop" aria-expanded="false" aria-controls="timerBody">
+        <span class="td-title">&#9201;&#65039; Timer</span>
+        <span class="td-peek" id="timerPeek">00:00</span>
+        <span class="td-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <button type="button" class="btn danger-solid big wide alarm-stop" id="alarmStop" hidden>&#128277; Stop Alarm</button>
+      <div class="timer-body" id="timerBody" hidden>
+      <div class="sec-head">
+        <div class="seg sm-seg" role="group" aria-label="Timer mode">
+          <button type="button" class="seg-btn on" id="modeCount" data-mode="countdown">Countdown</button>
+          <button type="button" class="seg-btn" id="modeStop" data-mode="stopwatch">Stopwatch</button>
+        </div>
+      </div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+          <circle class="ring-bg" cx="110" cy="110" r="98"></circle>
+          <circle class="ring-fg" id="ringFg" cx="110" cy="110" r="98"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="tdisp" id="timerDisp">00:00</div>
+          <div class="tlabel" id="timerLabel">Pick a time</div>
+        </div>
+      </div>
+      <div class="presets" id="presets">
+        <button type="button" class="preset" data-sec="30">30s</button>
+        <button type="button" class="preset" data-sec="45">45s</button>
+        <button type="button" class="preset" data-sec="60">1m</button>
+        <button type="button" class="preset" data-sec="120">2m</button>
+        <button type="button" class="preset" data-sec="300">5m</button>
+      </div>
+      <div class="custom" id="customRow">
+        <label>Min <input id="custMin" type="number" inputmode="numeric" min="0" max="999" placeholder="0"></label>
+        <label>Sec <input id="custSec" type="number" inputmode="numeric" min="0" max="59" placeholder="0"></label>
+        <button type="button" class="btn sm" id="setCustom">Set</button>
+      </div>
+      <div class="tctrls">
+        <button type="button" class="btn" id="timerReset">Reset</button>
+        <button type="button" class="btn primary big" id="timerToggle">Start</button>
+        <button type="button" class="btn" id="soundToggle" aria-pressed="true">&#128276; Sound</button>
+      </div>
+      </div>
+    </section>
+
+  </section>
+
   <!-- ============ GAMES ============ -->
   <section class="view" id="view-games" aria-label="Games" hidden>
     <div id="gamesRoot"></div>
@@ -206,14 +210,6 @@
   </section>
 </main>
 
-<nav class="tabbar" aria-label="Main tabs">
-  <button class="tabbtn" data-tab="home" type="button"><span class="ti">&#127968;</span><span>Home</span></button>
-  <button class="tabbtn" data-tab="card" type="button"><span class="ti">&#127183;</span><span>Money</span></button>
-  <button class="tabbtn" data-tab="tasks" type="button"><span class="ti">&#9201;&#65039;</span><span>Tasks</span></button>
-  <button class="tabbtn" data-tab="cal" type="button"><span class="ti">&#128197;</span><span>Calendar</span></button>
-  <button class="tabbtn" data-tab="games" type="button"><span class="ti">&#127918;</span><span>Games</span></button>
-  <button class="tabbtn" data-tab="friends" type="button"><span class="ti">&#128101;</span><span>Friends</span><span class="tabdot" id="friendsDot" hidden></span></button>
-</nav>
 
 <div class="toast" id="toast" hidden></div>
 <div class="scrim" id="scrim" hidden></div>
@@ -254,10 +250,10 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=11"></script>
 <script src="sync.js?v=5"></script>
 <script src="games.js?v=5"></script>
-<script src="friends.js?v=8"></script>
+<script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>
 </body>
 </html>

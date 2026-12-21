@@ -156,9 +156,9 @@
     return Object.keys(F.incoming).map(function (k) { return F.incoming[k]; }).filter(function (r) { return r.status === "pending" && !F.friends[r.from]; });
   }
   function updateDot() {
-    var dot = $("friendsDot"); if (!dot) return;
+    var dot = $("friendsDot");
     var n = pendingIncoming().length + Object.keys(F.chats).filter(unread).length;
-    dot.hidden = !n;
+    if (dot) dot.hidden = !n;
     var hb = $("homeFriendsBadge"); if (hb) { hb.hidden = !n; hb.textContent = n > 9 ? "9+" : String(n); }
   }
 

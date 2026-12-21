@@ -390,3 +390,24 @@ body.at-home #main{padding-bottom:calc(var(--safe-b) + 24px)}
 .app-badge{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#EF4444;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
 @media (max-width:360px){ .app-ic{width:56px;height:56px;font-size:28px;border-radius:13px} .home-time{font-size:46px} }
 @media (min-width:520px){ .home-grid{gap:26px 14px} .app-ic{width:70px;height:70px;font-size:34px;border-radius:16px} }
+/* Timer and Pushup Clock on their own screens */
+.view.solo .timer-drop{pointer-events:none}
+.view.solo .td-caret,.view.solo .td-peek{display:none}
+.view.solo .timer-body{margin-top:6px}
+.tabbar{gap:2px;padding-left:4px;padding-right:4px}
+.tabbtn{font-size:10.5px}
+@media (max-width:380px){ .tabbtn{font-size:9.5px} .tabbtn .ti{font-size:18px} }
+
+/* No bottom tabs: each app has a top header with a back-to-Home button */
+.tabbar{display:none !important}
+#main{padding-bottom:calc(var(--safe-b) + 28px)}
+.toast{bottom:calc(var(--safe-b) + 24px)}
+.topbar{position:sticky;display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.topbar .brand,.topbar .backhome{grid-column:1;justify-self:start}
+.topbar .apptitle{grid-column:2;margin:0;font-size:18px;font-weight:700;white-space:nowrap}
+.topbar .topbtns{grid-column:3;justify-self:end}
+.backhome{display:inline-flex;align-items:center;gap:2px;height:40px;padding:0 6px 0 0;font-size:17px;font-weight:600;color:#60A5FA;background:none}
+.backhome span{font-size:30px;line-height:1;margin-top:-3px}
+html[data-theme="light"] .backhome{color:#2563EB}
+body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
+@media (max-width:380px){ .topbar .apptitle{font-size:16px} .backhome{font-size:16px} }
