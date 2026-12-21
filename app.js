@@ -1086,9 +1086,21 @@
       }
       place(el, e);
     }
+    // auto-scroll while dragging near the top or bottom of the screen
+    var lastPos = null, scrollRAF = null;
+    function autoScroll() {
+      scrollRAF = null;
+      if (!press || !press.drag || !lastPos) return;
+      var edge = 90, vh = window.innerHeight || document.documentElement.clientHeight, dy = 0;
+      if (lastPos.clientY < edge) dy = -Math.ceil((edge - lastPos.clientY) / 6);
+      else if (lastPos.clientY > vh - edge) dy = Math.ceil((lastPos.clientY - (vh - edge)) / 6);
+      if (dy) { window.scrollBy(0, dy); moveDrag(lastPos); }
+      scrollRAF = requestAnimationFrame(autoScroll);
+    }
     function endPress(cancelled) {
       if (!press) return;
-      clearTimeout(press.timer);
+      clearTimeout(press.timer); clearTimeout(press.armTimer);
+      if (scrollRAF) { cancelAnimationFrame(scrollRAF); scrollRAF = null; }
       if (press.drag) {
         press.el.classList.remove("dragging"); press.el.style.transform = "";
         homeDragging = false; suppressClick = true;
@@ -1099,8 +1111,10 @@
     grid.addEventListener("pointerdown", function (e) {
       if (e.button && e.button !== 0) return;
       var el = e.target.closest(".app[data-key]"); if (!el || e.target.closest(".app-del")) return;
-      press = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, armed: homeEditing, timer: null };
-      if (!homeEditing) press.timer = setTimeout(function () {
+      press = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, armed: false, timer: null, armTimer: null };
+      // while wiggling, a quick swipe scrolls; touch and hold for a moment, then move, to drag
+      if (homeEditing) press.armTimer = setTimeout(function () { if (press) press.armed = true; }, e.pointerType === "mouse" ? 0 : 150);
+      else press.timer = setTimeout(function () {
         if (!press) return;
         setHomeEditing(true); press.armed = true; suppressClick = true;
         try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {}
@@ -1114,8 +1128,13 @@
         }
         return;
       }
-      e.preventDefault(); moveDrag(e);
+      e.preventDefault();
+      lastPos = { clientX: e.clientX, clientY: e.clientY };
+      moveDrag(lastPos);
+      if (!scrollRAF) scrollRAF = requestAnimationFrame(autoScroll);
     });
+    // stop the page from scrolling only while an icon is being dragged
+    grid.addEventListener("touchmove", function (e) { if (press && (press.armed || press.drag)) e.preventDefault(); }, { passive: false });
     grid.addEventListener("pointerup", function () { endPress(false); });
     grid.addEventListener("pointercancel", function () { endPress(true); });
     grid.addEventListener("contextmenu", function (e) { if (e.target.closest(".app")) { e.preventDefault(); if (press) clearTimeout(press.timer); setHomeEditing(true); suppressClick = true; } });

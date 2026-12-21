@@ -459,7 +459,6 @@ body:not(.at-home) #themeBtn,body:not(.at-home) #settingsBtn{display:none}
 /* Home icons: wiggle mode and dragging */
 .home-done{position:absolute;right:4px;top:6px;z-index:31;min-height:34px;padding:0 16px;border-radius:999px;background:var(--blue);color:#fff;font-weight:700;font-size:15px}
 #view-home{position:relative}
-.home-grid.editing{touch-action:none}
 .home-grid.editing .app:not(#addAppBtn) .app-ic{animation:wiggle .28s ease-in-out infinite alternate}
 .home-grid.editing .app:nth-child(even):not(#addAppBtn) .app-ic{animation-delay:-.14s}
 @keyframes wiggle{from{transform:rotate(-2.2deg)}to{transform:rotate(2.2deg)}}
