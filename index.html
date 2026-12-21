@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
@@ -112,6 +112,25 @@
         <button type="button" class="btn primary big" id="timerToggle">Start</button>
         <button type="button" class="btn" id="soundToggle" aria-pressed="true">&#128276; Sound</button>
       </div>
+      </div>
+    </section>
+
+    <section class="panel timer" id="pushPanel">
+      <button type="button" class="timer-drop" id="pushDrop" aria-expanded="false" aria-controls="pushBody">
+        <span class="td-title">&#128170; Pushup Clock</span>
+        <span class="td-peek" id="pushPeek">0/25</span>
+        <span class="td-caret" aria-hidden="true">&#9662;</span>
+      </button>
+      <div class="timer-body" id="pushBody" hidden>
+        <div class="push-show"><div class="push-count" id="pushCount">0</div><div class="tlabel" id="pushLabel">Tap Start and get in position</div></div>
+        <div class="push-set">
+          <div class="push-opt"><span>Reps</span><button type="button" class="pbtn" data-p="reps-">&#8722;</button><b id="pushReps">25</b><button type="button" class="pbtn" data-p="reps+">+</button></div>
+          <div class="push-opt"><span>Pace</span><button type="button" class="pbtn" data-p="pace-">&#8722;</button><b id="pushPace">2.5s</b><button type="button" class="pbtn" data-p="pace+">+</button></div>
+        </div>
+        <div class="tctrls">
+          <button type="button" class="btn" id="pushReset">Reset</button>
+          <button type="button" class="btn primary big" id="pushToggle">Start</button>
+        </div>
       </div>
     </section>
 
@@ -221,5 +240,6 @@
 <script src="sync.js?v=5"></script>
 <script src="games.js?v=4"></script>
 <script src="friends.js?v=6"></script>
+<script src="pushups.js?v=1"></script>
 </body>
 </html>

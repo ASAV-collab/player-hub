@@ -349,3 +349,12 @@ html[data-theme="light"] .chip-lbl{color:var(--goldd)}
 .odot.off{background:var(--muted)}
 .daily-done{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-4px}
 #gamesRoot{display:flex;flex-direction:column;gap:10px}
+
+/* Pushup clock */
+.push-show{text-align:center;margin:4px 0 12px}
+.push-count{font-size:72px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.push-count.done{color:var(--green2)}
+.push-set{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+.push-opt{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:12px;padding:6px 10px;font-size:14px;color:var(--muted2);font-weight:600}
+.push-opt b{min-width:42px;text-align:center;color:var(--text);font-size:16px}
+.pbtn{width:34px;height:34px;border-radius:10px;background:var(--card);border:1px solid var(--line2);font-size:18px;font-weight:700}
