@@ -4,7 +4,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var H = null;
   var esc = function (s) { return H.esc(s); };
-  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0 };
+  var F = { user: null, profile: null, friends: {}, incoming: {}, outgoing: {}, chats: {}, view: "list", chatWith: null, msgs: [], unsub: [], unsubMsgs: null, startedAt: Date.now(), busy: false, search: "", results: [], searchSeq: 0, error: "", setupSeq: 0 };
 
   function fb() { return window.PlayerHubSync && window.PlayerHubSync.fb ? window.PlayerHubSync.fb() : { db: null, user: null }; }
   function db() { return fb().db; }
@@ -59,7 +59,7 @@
   function stopAll() {
     F.unsub.forEach(function (u) { try { u(); } catch (e) {} }); F.unsub = [];
     if (F.unsubMsgs) { try { F.unsubMsgs(); } catch (e) {} F.unsubMsgs = null; }
-    F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.search = ""; F.results = []; F.view = "list"; F.chatWith = null; F.msgs = [];
+    F.setupFor = ""; F.friends = {}; F.incoming = {}; F.outgoing = {}; F.chats = {}; F.profile = null; F.search = ""; F.results = []; F.view = "list"; F.chatWith = null; F.msgs = [];
   }
   function friendsCol(uid) { return db().collection("users").doc(uid || me()).collection("friends"); }
   function reqCol() { return db().collection("friendRequests"); }
@@ -143,19 +143,30 @@
   }
   function runSearch(term) {
     var seq = ++F.searchSeq;
-    db().collection("publicProfiles").orderBy("nameLower").startAt(term).endAt(term + "\uf8ff").limit(25).get().then(function (qs) {
+    var code = term.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    // a 6-character friend code finds that exact player
+    var byCode = code.length === 6
+      ? db().collection("friendCodes").doc(code).get().then(function (c) {
+          if (!c.exists) return [];
+          return profileRef(c.data().uid).get().then(function (p) { return p.exists ? [{ uid: c.data().uid, p: p.data() }] : []; });
+        }).catch(function () { return []; })
+      : Promise.resolve([]);
+    var byName = db().collection("publicProfiles").orderBy("nameLower").startAt(term).endAt(term + "\uf8ff").limit(25).get().then(function (qs) {
+      var out = []; qs.forEach(function (d) { out.push({ uid: d.id, p: d.data() }); }); return out;
+    });
+    Promise.all([byCode, byName]).then(function (r) {
       if (seq !== F.searchSeq) return;
-      var out = [];
-      qs.forEach(function (d) {
-        if (d.id === me() || F.friends[d.id]) return; // hide myself, my friends and people I blocked
-        out.push({ uid: d.id, p: d.data() });
+      var seen = {}, out = [];
+      r[0].concat(r[1]).forEach(function (x) {
+        if (seen[x.uid] || x.uid === me() || F.friends[x.uid]) return; // hide myself, my friends and people I blocked
+        seen[x.uid] = 1; out.push(x);
       });
       F.results = out.slice(0, 10); renderResults();
     }).catch(function (e) { console.warn("Player Hub friend search failed:", e && e.code ? e.code : e); });
   }
   function resultsHTML() {
     if (!F.search.trim()) return "";
-    if (!F.results.length) return '<div class="fempty">No players found with that name yet.</div>';
+    if (!F.results.length) return '<div class="fempty">No players found with that name or code.</div>';
     return F.results.map(function (x) {
       var asked = F.outgoing[me() + "_" + x.uid] && F.outgoing[me() + "_" + x.uid].status === "pending";
       return '<div class="frow"><span class="fr-name">' + esc(x.p.name) + " <small>" + esc(x.p.code) + "</small></span>" +
@@ -268,12 +279,16 @@
       root().innerHTML = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div><p class="modalsub">Sign in to add friends, chat, and invite them to games. Friends see your display name and friend code, never your email.</p><button class="btn primary wide" type="button" data-f="signin">Sign In</button></section>';
       return;
     }
+    if (!F.profile && F.error) {
+      root().innerHTML = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div><p class="autherr">' + esc(F.error) + '</p><button class="btn primary wide" type="button" data-f="retry">Try Again</button></section>';
+      return;
+    }
     if (!F.profile) { root().innerHTML = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div><p class="modalsub">Setting up your friend code\u2026</p></section>'; return; }
     if (F.view === "chat" && F.chatWith) { root().innerHTML = chatHTML(); scrollChat(); return; }
     var h = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div>' +
       '<div class="mecard"><div><div class="me-lbl">Your name</div><div class="me-val">' + esc(F.profile.name) + ' <button class="linkbtn" type="button" data-f="rename">Edit</button></div></div>' +
       '<div><div class="me-lbl">Your friend code</div><div class="me-val code">' + esc(F.profile.code) + ' <button class="linkbtn" type="button" data-f="copycode">Copy</button></div></div></div>' +
-      '<div class="joinrow"><input id="addFriendIn" class="codein wide" type="search" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Search a name or type a friend code" value="' + esc(F.search) + '"><button class="btn primary" type="button" data-f="add">Add</button></div>' +
+      '<div class="joinrow"><input id="addFriendIn" class="codein wide" type="search" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Search a name or friend code" value="' + esc(F.search) + '"><button class="btn primary" type="button" data-f="add">Add</button></div>' +
       '<div class="fresults" id="friendResults">' + resultsHTML() + "</div></section>";
     var inc = pendingIncoming();
     if (inc.length) h += '<section class="panel"><div class="sec-head"><h2>Friend Requests</h2></div>' + inc.map(function (r) {
@@ -318,6 +333,7 @@
     var b = e.target.closest("[data-f]"); if (!b) return;
     var a = b.dataset.f, id = b.dataset.id;
     if (a === "signin") { if (window.PlayerHubSync) window.PlayerHubSync.openSignIn(); return; }
+    if (a === "retry") { if (F.user && db()) setup(F.user); return; }
     if (a === "add") return addFriend(($("addFriendIn") || {}).value);
     if (a === "addres") { var hit = F.results.filter(function (x) { return x.uid === id; })[0]; if (hit) { sendRequest(hit.uid, hit.p); setTimeout(renderResults, 600); } return; }
     if (a === "copycode") {
@@ -357,13 +373,33 @@
     }
   }
 
+  function setupError(e) {
+    var c = (e && e.code) || (e && e.message) || "";
+    if (String(c).indexOf("permission-denied") >= 0) return "Friends isn't switched on yet. The Player Hub database rules need to be published in the Firebase console (Firestore Database > Rules) first.";
+    if (String(c).indexOf("unavailable") >= 0 || String(c) === "timeout" || navigator.onLine === false) return "Couldn't reach the server. Check your internet connection and try again.";
+    return "Couldn't set up Friends right now (" + String(c || "unknown error").slice(0, 60) + "). Please try again.";
+  }
+  function setup(u) {
+    var seq = ++F.setupSeq;
+    F.setupFor = u.uid;
+    F.error = ""; render();
+    var timer = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 15000); });
+    Promise.race([ensureProfile(), timer]).then(function () {
+      if (F.user !== u || seq !== F.setupSeq) return;
+      startListeners(); render();
+    }).catch(function (e) {
+      if (F.user !== u || seq !== F.setupSeq) return;
+      console.warn("Player Hub friend profile setup failed:", e && e.code ? e.code : e);
+      F.error = setupError(e); render();
+    });
+  }
   function onUser(u) {
+    if (u && F.user && u.uid === F.user.uid && F.setupFor === u.uid) return; // same account already set up
     stopAll();
-    F.user = u || null;
+    F.user = u || null; F.error = "";
     render();
     if (!u || !db()) return;
-    ensureProfile().then(function () { if (F.user !== u) return; startListeners(); render(); })
-      .catch(function (e) { console.warn("friend profile setup failed", e); if (root()) root().innerHTML = '<section class="panel"><div class="sec-head"><h2>Friends</h2></div><p class="modalsub">Friends aren\'t available right now. Please try again later.</p></section>'; });
+    setup(u);
   }
 
   function start() {

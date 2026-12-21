@@ -185,7 +185,7 @@
   function enterTable(code) {
     var f = fb();
     leaveTable(true);
-    TB.code = code; TB.table = null; TB.seats = {};
+    TB.code = code; TB.table = null; TB.seats = {}; TB.lastSeq = 0;
     return seatRef(code, f.user.uid).get().then(function (s) {
       var prev = s.exists ? s.data() : null;
       return seatRef(code, f.user.uid).set({ uid: f.user.uid, name: myName(), joinedAt: prev && prev.joinedAt ? prev.joinedAt : Date.now(), bet: prev ? prev.bet || 0 : 0, readyRound: prev ? prev.readyRound || 0 : 0, action: prev ? prev.action || "" : "", actionSeq: prev ? prev.actionSeq || 0 : 0 });
@@ -297,7 +297,10 @@
   function sendAction(a) {
     var f = fb(), s = TB.seats[f.user.uid] || {}, t = TB.table;
     if (a === "double") { var h = t.hands[f.user.uid]; if (!h || chips() < h.bet * 2) { H.toast("Not enough chips to double"); return; } }
-    seatRef(TB.code, f.user.uid).update({ action: a, actionSeq: (s.actionSeq || 0) + 1 }).catch(function () { H.toast("Move didn't go through, try again"); });
+    var mine = (t && t.hands && t.hands[f.user.uid]) || {};
+    var seq = Math.max(s.actionSeq || 0, mine.seq || 0, TB.lastSeq || 0) + 1; // never reuse a move number, even if a snapshot is late
+    TB.lastSeq = seq;
+    seatRef(TB.code, f.user.uid).update({ action: a, actionSeq: seq }).catch(function () { H.toast("Move didn't go through, try again"); });
   }
   function shareCode() {
     var text = "Join my Blackjack table in Player Hub! Invite code: " + TB.code;
