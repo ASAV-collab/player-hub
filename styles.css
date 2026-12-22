@@ -733,7 +733,8 @@ html[data-theme="eclipse"]{
   --blue:#6366F1; --accent:#FBBF24;
 }
 /* space backdrops: a fixed glow layer under the moving stars */
-html[data-theme="space"] body,html[data-theme="nebula"] body,html[data-theme="eclipse"] body{background:var(--bg)}
+/* body stays see-through (html paints the colour) so the glow and stars behind it show */
+html[data-theme="space"] body,html[data-theme="nebula"] body,html[data-theme="eclipse"] body{background:transparent}
 html[data-theme="space"] body::before,html[data-theme="nebula"] body::before,html[data-theme="eclipse"] body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none}
 html[data-theme="space"] body::before{background:
   radial-gradient(55% 42% at 88% 6%,rgba(91,33,182,.34),transparent 70%),
