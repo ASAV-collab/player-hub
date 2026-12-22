@@ -31,7 +31,7 @@
   }
   function show(v) {
     var d = $("calcDisp"); d.textContent = fmt(v === undefined ? C.cur : v);
-    var len = d.textContent.length; d.style.fontSize = len > 11 ? "38px" : len > 8 ? "52px" : "";
+    var len = d.textContent.length; d.style.fontSize = len > 11 ? "clamp(32px,11vw,50px)" : len > 8 ? "clamp(44px,15vw,68px)" : "";
     $("calcClear").textContent = (C.cur !== "0" && !C.fresh) || C.error ? "C" : "AC";
     Array.prototype.forEach.call(document.querySelectorAll("#calcKeys .op"), function (b) { b.classList.toggle("on", C.opActive && b.dataset.k === C.opActive); });
   }

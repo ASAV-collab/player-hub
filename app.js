@@ -81,7 +81,7 @@
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
     (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
-    (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text]); });
+    (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text, n.color || 0]); });
     (st.playlists || []).forEach(function (p) { map["playlist:" + p.id] = JSON.stringify([p.name, p.songs]); });
     (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
     (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
@@ -954,6 +954,8 @@
     memos: function () { return (state.memos || []).slice(); },
     newMemo: function () { var n = { id: uid(), text: "", createdAt: Date.now() }; state.memos.push(n); return n.id; },
     setMemo: function (id, text) { var n = state.memos.filter(function (x) { return x.id === id; })[0]; if (!n || n.text === text) return; n.text = String(text).slice(0, 20000); save(); },
+    colorMemo: function (id, c) { var n = state.memos.filter(function (x) { return x.id === id; })[0]; c = Math.max(0, Math.min(5, c | 0)); if (!n || (n.color || 0) === c) return; n.color = c; save(); },
+    noteColors: function () { return COLORS.map(function (c) { return { name: c.name, dot: c.dot, body: c.body, head: c.head, ink: c.ink }; }); },
     deleteMemo: function (id) { state.memos = state.memos.filter(function (x) { return x.id !== id; }); save(); },
     // Music playlists (names + song order only; the songs stay on each device)
     playlists: function () { return JSON.parse(JSON.stringify(state.playlists || [])); },

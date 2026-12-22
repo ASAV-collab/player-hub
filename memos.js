@@ -21,23 +21,29 @@
   function sorted() {
     return H().memos().sort(function (a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); });
   }
+  function vars(n) { var cs = H().noteColors(), c = cs[(n.color || 0) % cs.length]; return "--body:" + c.body + ";--head:" + c.head + ";--ink:" + c.ink + ";--dot:" + c.dot; }
+  function rest(n) { var l = String(n.text || "").split("\n"); while (l.length && !l[0].trim()) l.shift(); l.shift(); return l.join("\n").trim(); }
   function listHTML() {
     var all = sorted(), q = N.q.trim().toLowerCase();
     var shown = q ? all.filter(function (n) { return String(n.text || "").toLowerCase().indexOf(q) >= 0; }) : all;
     var h = '<div class="memo-top"><input id="memoSearch" class="memo-search" type="search" autocomplete="off" placeholder="&#128269; Search" value="' + esc(N.q) + '"></div>';
-    if (!all.length) h += '<div class="empty">No notes yet.<br>Tap <b>&#9998; New Note</b> to write one.</div>';
+    if (!all.length) h += '<div class="empty">No notes yet.<br>Tap <b>&#65291; New Note</b> to stick one up.</div>';
     else if (!shown.length) h += '<div class="empty">No notes match "' + esc(N.q) + '".</div>';
-    else h += '<div class="memo-list">' + shown.map(function (n) {
-      return '<button type="button" class="memo-row" data-m="open" data-id="' + esc(n.id) + '"><b>' + esc(title(n)) + '</b><span><em>' + esc(when(n.updatedAt || n.createdAt)) + "</em> " + esc(preview(n)) + "</span></button>";
+    else h += '<div class="sticky-grid">' + shown.map(function (n) {
+      return '<button type="button" class="sticky" data-m="open" data-id="' + esc(n.id) + '" style="' + vars(n) + '"><span class="sticky-bar">' + esc(when(n.updatedAt || n.createdAt)) + '</span><span class="sticky-body"><b>' + esc(title(n)) + "</b>" + (rest(n) ? "<span>" + esc(rest(n)) + "</span>" : "") + "</span></button>";
     }).join("") + "</div>";
-    h += '<div class="memo-foot"><span>' + all.length + " Note" + (all.length === 1 ? "" : "s") + '</span><button type="button" class="memo-new" data-m="new" aria-label="New note">&#9998;</button></div>';
+    h += '<div class="memo-foot"><span>' + all.length + " Note" + (all.length === 1 ? "" : "s") + '</span><button type="button" class="memo-new" data-m="new" aria-label="New note">&#65291;</button></div>';
     return h;
   }
   function editorHTML(n) {
-    return '<div class="memo-edbar"><button type="button" class="linkbtn" data-m="back">&#8249; Notes</button><span class="memo-when">' + esc(n.updatedAt ? "Edited " + when(n.updatedAt) : "") + '</span>' +
-      '<button type="button" class="btn sm danger" data-m="del">Delete</button></div>' +
-      '<div id="memoAsk" class="confirm memo-ask" hidden><span>Delete this note?</span><button type="button" data-m="delno">Keep</button><button type="button" class="yes" data-m="delyes">Delete</button></div>' +
-      '<textarea id="memoText" class="memo-text" placeholder="Start typing\u2026 the first line becomes the title">' + esc(n.text) + "</textarea>";
+    var cs = H().noteColors();
+    return '<div class="memo-edbar"><button type="button" class="linkbtn" data-m="back">&#8249; Notes</button><span class="memo-when">' + esc(n.updatedAt ? "Edited " + when(n.updatedAt) : "") + "</span></div>" +
+      '<div class="note memo-note" style="' + vars(n) + '"><div class="nbar"><span class="nsp"></span>' +
+      '<button class="tbtn color" type="button" data-m="color" aria-label="Change color">&#9679;</button>' +
+      '<button class="tbtn" type="button" data-m="del" aria-label="Delete note">&#128465;&#65039;</button></div>' +
+      '<div class="palette" id="memoPal" hidden>' + cs.map(function (c, i) { return '<button type="button" class="swatch' + (i === (n.color || 0) ? " on" : "") + '" data-m="c" data-c="' + i + '" style="--sw:' + c.dot + '" aria-label="' + c.name + '"></button>'; }).join("") + "</div>" +
+      '<div id="memoAsk" class="confirm" hidden><span>Delete this note?</span><button type="button" data-m="delno">Keep</button><button type="button" class="yes" data-m="delyes">Delete</button></div>' +
+      '<textarea id="memoText" class="ntext memo-text" placeholder="Write a note\u2026 the first line is the title">' + esc(n.text) + "</textarea></div>";
   }
   function current() { return H().memos().filter(function (x) { return x.id === N.openId; })[0]; }
   function render() {
@@ -51,7 +57,7 @@
     root.innerHTML = listHTML();
     if (keep) { var s = $("memoSearch"); s.focus(); try { s.setSelectionRange(pos, pos); } catch (e) {} }
   }
-  function autosize(ta) { if (!ta) return; ta.style.height = "auto"; ta.style.height = Math.max(window.innerHeight * 0.6 || 320, ta.scrollHeight) + "px"; }
+  function autosize(ta) { if (!ta) return; ta.style.height = "auto"; ta.style.height = Math.max(window.innerHeight * 0.55 || 300, ta.scrollHeight) + "px"; }
   function flush() {
     clearTimeout(N.typingT); N.typingT = null;
     var ta = $("memoText"); if (ta && N.openId) H().setMemo(N.openId, ta.value);
@@ -75,6 +81,8 @@
       if (a === "open") { openNote(b.dataset.id, false); return; }
       if (a === "back") { backToList(); return; }
       if (a === "del") { $("memoAsk").hidden = false; return; }
+      if (a === "color") { $("memoPal").hidden = !$("memoPal").hidden; return; }
+      if (a === "c") { flush(); H().colorMemo(N.openId, +b.dataset.c); var keep = $("memoText") ? $("memoText").value : null; render(); if (keep != null) $("memoText").value = keep; return; }
       if (a === "delno") { $("memoAsk").hidden = true; return; }
       if (a === "delyes") { clearTimeout(N.typingT); H().deleteMemo(N.openId); N.view = "list"; N.openId = null; render(); H().toast("Note deleted"); return; }
     });
