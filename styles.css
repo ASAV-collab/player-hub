@@ -860,3 +860,8 @@ html[data-icons="dark"] .hwd-big{color:color-mix(in srgb,var(--tint) 70%,#fff)}
 #nfCount{color:var(--accent,var(--blue));font-weight:700}
 .fsheet-add{display:block;margin:16px auto 0;min-height:38px;padding:0 18px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700;font-size:14px}
 html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
+
+/* ===== Bigger app names under the icons (all themes) ===== */
+.app-nm{font-size:13.5px;line-height:1.22}
+@media (max-width:360px){ .app-nm{font-size:12.5px} }
+@media (min-width:800px){ .app-nm{font-size:15px} }
