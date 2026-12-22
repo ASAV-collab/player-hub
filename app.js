@@ -1175,6 +1175,7 @@
     var g = $("folderGrid"); g.innerHTML = "";
     f.items.forEach(function (k) {
       var n = homeNodes[k]; if (!n) return;
+      n.classList.remove("dragging", "merge-target"); n.style.transform = ""; // no leftovers from a drag, so apps never stack
       // small "take out" badge, shown only while the icons wiggle inside an open folder
       if (!n.querySelector(".fout")) { var o = document.createElement("span"); o.className = "fout"; o.setAttribute("role", "button"); o.setAttribute("aria-label", "Take out of folder"); o.innerHTML = "&#8599;"; n.appendChild(o); }
       g.appendChild(n);

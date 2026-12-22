@@ -705,4 +705,12 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 /* "take out of folder" badge, only while wiggling inside an open folder */
 .fout{display:none}
 .fsheet.editing .fout{display:flex;position:absolute;top:-6px;right:calc(50% - 40px);width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:15px;font-weight:800;align-items:center;justify-content:center;border:2px solid var(--card);z-index:3;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.fsheet-grid{touch-action:none}
+.fsheet-grid{touch-action:pan-y}
+.fsheet.editing .fsheet-grid{touch-action:none}
+/* apps in an open folder: a clean 3-across grid, never stacked */
+.home-grid.fsheet-grid{align-items:start;grid-auto-rows:auto}
+.fsheet-grid .app{position:relative;width:100%;min-width:0;margin:0}
+.fsheet-grid .app:not(.dragging){transform:none}
+.fsheet-grid .app-nm{width:100%;text-align:center}
+.fsheet-panel{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@supports not (zoom:1){ .fmini .app-ic{transform:scale(var(--fz)) !important;transform-origin:0 0} }
