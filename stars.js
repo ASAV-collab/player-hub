@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var MODES = {
-    space:   { density: 1,    colors: ["#FFFFFF", "#FFFFFF", "#CFE3FF", "#BFD7FF", "#FFE9C4"], shoot: true,  drift: 1 },
+    space:   { density: 1.4,  colors: ["#FFFFFF", "#FFFFFF", "#CFE3FF", "#BFD7FF", "#FFE9C4"], shoot: true,  drift: 1 },
     nebula:  { density: 1.1,  colors: ["#FFFFFF", "#F5D0FE", "#E9D5FF", "#C4B5FD", "#A5F3FC"], shoot: true,  drift: 0.8 },
     eclipse: { density: 0.55, colors: ["#FFFFFF", "#F4F4F5", "#FDE68A"],                       shoot: false, drift: 0.5 }
   };
@@ -33,7 +33,7 @@
       stars.push({
         x: Math.random() * W, y: Math.random() * H,
         r: big ? rnd(1.3, 2.1) : Math.pow(Math.random(), 2.2) * 1.15 + 0.35,
-        a: big ? rnd(0.8, 1) : rnd(0.35, 0.95),
+        a: big ? rnd(0.85, 1) : rnd(0.5, 1),
         tw: Math.random() * Math.PI * 2, sp: rnd(0.6, 2.2),
         z: rnd(0.15, 1), c: cfg.colors[(Math.random() * cfg.colors.length) | 0], big: big
       });
