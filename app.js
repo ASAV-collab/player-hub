@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], playlists: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
+    return { v: 1, theme: "space", themeV: 2, profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], playlists: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -26,11 +26,23 @@
       { id: "f-outdoors", name: "Outdoors", updatedAt: 1 }
     ];
   }
+  var THEMES = [
+    { id: "space",   name: "Space",   sub: "Stars + glass icons",   icons: "glass",   color: "#04050D" },
+    { id: "nebula",  name: "Nebula",  sub: "Galaxy + neon icons",   icons: "neon",    color: "#08040F" },
+    { id: "eclipse", name: "Eclipse", sub: "Black + dark icons",    icons: "dark",    color: "#000000" },
+    { id: "dark",    name: "Classic", sub: "The original look",     icons: "classic", color: "#0B0F17" },
+    { id: "light",   name: "Light",   sub: "Bright + classic icons", icons: "classic", color: "#F2F4F8" }
+  ];
+  var THEME_IDS = THEMES.map(function (t) { return t.id; });
+  function themeOf(id) { return THEMES.filter(function (t) { return t.id === id; })[0] || THEMES[0]; }
+  function iconStyle() { return document.documentElement.getAttribute("data-icons") || "classic"; }
   var state = fresh();
   function normalize(d) {
     var s = fresh();
     if (!d || typeof d !== "object") return s;
-    if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
+    if (THEME_IDS.indexOf(d.theme) >= 0) s.theme = d.theme;
+    // themes update: the old dark look moves to the new Space theme once; picking Classic later sticks
+    if (d.themeV !== 2 && s.theme === "dark") s.theme = "space";
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
     ["banks", "goals", "tasks", "folders", "links", "places", "memos", "playlists"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
@@ -154,12 +166,29 @@
 
   // ---------- theme ----------
   function applyTheme() {
-    document.documentElement.setAttribute("data-theme", state.theme);
-    $("themeBtn").innerHTML = state.theme === "dark" ? "&#9728;&#65039;" : "&#127769;";
-    $("themeBtn").setAttribute("aria-label", state.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", state.theme === "dark" ? "#0B0F17" : "#F2F4F8");
+    var t = themeOf(state.theme), root = document.documentElement, before = root.getAttribute("data-icons");
+    root.setAttribute("data-theme", t.id);
+    root.setAttribute("data-icons", t.icons);
+    $("themeBtn").innerHTML = "&#127912;";
+    $("themeBtn").setAttribute("aria-label", "Themes");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t.color);
+    // link logos are drawn differently per icon style, so rebuild the home icons when it changes
+    if (before !== t.icons && typeof BUILTIN === "object" && BUILTIN && Object.keys(BUILTIN).length && currentTab === "home") renderHome();
   }
-  function toggleTheme() { state.theme = state.theme === "dark" ? "light" : "dark"; save(); applyTheme(); renderSettingsIfOpen(); }
+  function setTheme(id) { if (THEME_IDS.indexOf(id) < 0) return; state.theme = id; state.themeV = 2; save(); applyTheme(); renderSettingsIfOpen(); renderThemesIfOpen(); }
+  function themeGridHTML() {
+    return '<div class="themes">' + THEMES.map(function (t) {
+      return '<button type="button" class="thm' + (t.id === state.theme ? " on" : "") + '" data-theme-id="' + t.id + '" aria-pressed="' + (t.id === state.theme) + '">' +
+        '<span class="thm-prev tp-' + t.id + '"><i></i><i></i><i></i></span><b>' + esc(t.name) + '</b><small>' + esc(t.sub) + "</small></button>";
+    }).join("") + "</div>";
+  }
+  function wireThemeGrid(m) {
+    Array.prototype.forEach.call(m.querySelectorAll(".thm"), function (b) { b.onclick = function () { setTheme(b.dataset.themeId); }; });
+  }
+  function renderThemesIfOpen() { if (modalOpen === "Themes") themesModal(); }
+  function themesModal() {
+    openModal("Themes", '<p class="modalsub" style="margin:0 0 12px">Each theme changes the background and the style of your app icons. Saved on this device.</p>' + themeGridHTML(), wireThemeGrid);
+  }
 
   // ---------- tabs ----------
   var currentTab = "card";
@@ -851,8 +880,8 @@
   function renderSettingsIfOpen() { if (modalOpen === "Settings & Backup") settingsModal(); }
   function settingsModal() {
     openModal("Settings & Backup",
+      '<div class="set-lbl">Theme</div>' + themeGridHTML() +
       '<div class="setrow">' +
-      '<button class="btn" id="sTheme" type="button">' + (state.theme === "dark" ? "&#9728;&#65039; Switch to Light Mode" : "&#127769; Switch to Dark Mode") + "</button>" +
       '<button class="btn" id="sNotify" type="button">&#128276; Task Reminders: ' + (window.PlayerHubNotify && window.PlayerHubNotify.isOn() ? "On" : "Off") + "</button>" +
       '<button class="btn" id="sExport" type="button">&#11015;&#65039; Export Backup (JSON)</button>' +
       '<button class="btn" id="sImport" type="button">&#11014;&#65039; Import Backup (JSON)</button>' +
@@ -861,7 +890,7 @@
       '<div class="danger-zone"><button class="btn danger wide" id="sReset" type="button">Reset All Data</button>' +
       '<div id="sResetAsk" hidden><p class="modalsub" style="margin-top:10px">This deletes all banks, tasks, goals, and notes on this device. Export a backup first if you want to keep them.</p><div class="m-actions"><button class="btn" id="sResetNo" type="button">Cancel</button><button class="btn danger-solid" id="sResetYes" type="button">Yes, Reset Everything</button></div></div></div>' +
       '<p class="modalsub" style="margin-top:12px">Everything is saved privately on this device only.</p>', function (m) {
-      m.querySelector("#sTheme").onclick = toggleTheme;
+      wireThemeGrid(m);
       m.querySelector("#sNotify").onclick = function () { if (window.PlayerHubNotify) window.PlayerHubNotify.openSettings(); };
       m.querySelector("#sExport").onclick = function () {
         var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -886,12 +915,12 @@
       m.querySelector("#sReset").onclick = function () { m.querySelector("#sReset").hidden = true; m.querySelector("#sResetAsk").hidden = false; };
       m.querySelector("#sResetNo").onclick = function () { m.querySelector("#sReset").hidden = false; m.querySelector("#sResetAsk").hidden = true; };
       m.querySelector("#sResetYes").onclick = function () {
-        var theme = state.theme; state = fresh(); state.theme = theme; save(); closeModal(); renderAll(); toast("All data reset");
+        var theme = state.theme; state = fresh(); state.theme = theme; state.themeV = 2; save(); closeModal(); renderAll(); toast("All data reset");
       };
     });
   }
   $("settingsBtn").addEventListener("click", settingsModal);
-  $("themeBtn").addEventListener("click", toggleTheme);
+  $("themeBtn").addEventListener("click", themesModal);
 
   // ---------- day change (fresh check-offs each new day) ----------
   var lastToday = todayKey();
@@ -916,7 +945,7 @@
       if (next && typeof next === "object" && !Array.isArray(next.memos)) next.memos = [];
       if (next && typeof next === "object" && !Array.isArray(next.playlists)) next.playlists = [];
       state = normalize(next);
-      state.theme = theme; state.sound = sound;
+      state.theme = theme; state.themeV = 2; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
       var m = getMeta();
       m.shadow = recordMap(state);
@@ -1078,15 +1107,87 @@
   }
   function linkIconHTML(l) {
     var letter = esc((l.name || "?").trim().charAt(0).toUpperCase() || "?");
-    return '<span class="app-ic ic-link" style="background:' + APP_COLORS[(l.color || 0) % APP_COLORS.length] + '"><span class="lk-letter">' + letter + '</span>' +
+    return '<span class="app-ic ic-link" style="--tint:' + APP_COLORS[(l.color || 0) % APP_COLORS.length] + '"><span class="lk-letter">' + letter + '</span>' +
       '<img class="lk-img" alt="" referrerpolicy="no-referrer" data-i="0"></span>';
   }
+  // In the space themes a logo should sit right on its tile, not on a white square.
+  // When a site lets us read its logo (CORS), we take the white plate off and lighten black logos;
+  // otherwise big app icons fill the whole tile and small ones sit on it with a soft glow.
+  var logoCache = {}; // url -> { k: "full" | "fit", src } or "x" when the site does not allow reading it
+  function processLogo(im, url) {
+    var S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S;
+    var cx = cv.getContext("2d", { willReadFrequently: true });
+    var w = im.naturalWidth, h = im.naturalHeight, sc = Math.min(S / w, S / h);
+    var dw = Math.max(1, Math.round(w * sc)), dh = Math.max(1, Math.round(h * sc)), ox = (S - dw) >> 1, oy = (S - dh) >> 1;
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(im, ox, oy, dw, dh);
+    var data = cx.getImageData(0, 0, S, S), p = data.data; // throws when the site does not allow reading
+    var n = 0, clear = 0, white = 0, edge = [];
+    function look(x, y) {
+      var k = (y * S + x) * 4; n++; edge.push(y * S + x);
+      if (p[k + 3] < 40) clear++; else if (p[k] > 230 && p[k + 1] > 230 && p[k + 2] > 230) white++;
+    }
+    for (var x = ox; x < ox + dw; x++) { look(x, oy); look(x, oy + dh - 1); }
+    for (var y = oy + 1; y < oy + dh - 1; y++) { look(ox, y); look(ox + dw - 1, y); }
+    var solid = n - clear;
+    if (clear / n < 0.55 && !(solid && white / solid > 0.6)) return { k: "full", src: url }; // a complete app icon with its own colour
+    if (clear / n >= 0.55) { /* already see-through */ } else {
+      // flood out the white plate from the edges, softening the rim
+      var seen = new Uint8Array(S * S), q = edge.slice();
+      while (q.length) {
+        var i = q.pop(); if (seen[i]) continue; seen[i] = 1;
+        var k = i * 4, mn = Math.min(p[k], p[k + 1], p[k + 2]), mx = Math.max(p[k], p[k + 1], p[k + 2]);
+        if (p[k + 3] < 40) { p[k + 3] = 0; } else if (mn > 214 && mx - mn < 28) { p[k + 3] = 0; } else { if (mn > 175 && mx - mn < 34) p[k + 3] = Math.round(p[k + 3] * (214 - mn) / 39); continue; }
+        var ix = i % S, iy = (i / S) | 0;
+        if (ix > 0) q.push(i - 1); if (ix < S - 1) q.push(i + 1); if (iy > 0) q.push(i - S); if (iy < S - 1) q.push(i + S);
+      }
+    }
+    // a mostly black, colourless logo would vanish on a dark tile: turn it light
+    var dark = 0, vis = 0;
+    for (var j = 0; j < p.length; j += 4) { if (p[j + 3] < 60) continue; vis++; var a = Math.max(p[j], p[j + 1], p[j + 2]), b = Math.min(p[j], p[j + 1], p[j + 2]); if (a < 90 && a - b < 40) dark++; }
+    if (!vis) return null;
+    if (dark / vis > 0.55) for (var j2 = 0; j2 < p.length; j2 += 4) { var a2 = Math.max(p[j2], p[j2 + 1], p[j2 + 2]), b2 = Math.min(p[j2], p[j2 + 1], p[j2 + 2]); if (a2 - b2 < 40) { p[j2] = 255 - p[j2]; p[j2 + 1] = 255 - p[j2 + 1]; p[j2 + 2] = 255 - p[j2 + 2]; } }
+    cx.putImageData(data, 0, 0);
+    // trim to the logo and centre it
+    var x0 = S, y0 = S, x1 = -1, y1 = -1;
+    for (var yy = 0; yy < S; yy++) for (var xx = 0; xx < S; xx++) if (p[(yy * S + xx) * 4 + 3] > 24) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+    if (x1 < 0) return null;
+    var bw = x1 - x0 + 1, bh = y1 - y0 + 1, out = document.createElement("canvas"); out.width = out.height = S;
+    var oc = out.getContext("2d"), f = Math.min(S / bw, S / bh); oc.imageSmoothingQuality = "high";
+    oc.drawImage(cv, x0, y0, bw, bh, (S - bw * f) / 2, (S - bh * f) / 2, bw * f, bh * f);
+    return { k: "fit", src: out.toDataURL("image/png") };
+  }
   function wireIcon(btn, l) {
-    var img = btn.querySelector(".lk-img"), list = iconCandidates(l), i = 0;
+    var img = btn.querySelector(".lk-img"), ic = btn.querySelector(".app-ic"), list = iconCandidates(l), i = 0;
     if (!img || !list.length) { if (img) img.remove(); return; }
-    img.onload = function () { if (img.naturalWidth > 8) { btn.querySelector(".app-ic").classList.add("has-img"); if (btn.dataset.key) refreshMinis(btn.dataset.key); } else img.onerror(); };
-    img.onerror = function () { i++; if (i < list.length) img.src = list[i]; else img.remove(); };
-    img.src = list[0];
+    var fancy = iconStyle() !== "classic";
+    function shown(kind) { ic.classList.add("has-img"); if (kind) ic.classList.add("lk-" + kind); if (btn.dataset.key) refreshMinis(btn.dataset.key); }
+    function next() { i++; if (i < list.length) tryOne(); else img.remove(); }
+    function plain(url) {
+      img.onload = function () {
+        if (img.naturalWidth <= 8) return next();
+        if (fancy) { if (!logoCache[url]) logoCache[url] = "x"; shown(img.naturalWidth >= 96 ? "full" : "fit"); } else shown("");
+      };
+      img.onerror = next;
+      img.src = url;
+    }
+    function use(r, url) { img.onload = function () { shown(r.k); }; img.onerror = function () { plain(url); }; img.src = r.src; }
+    function tryOne() {
+      var url = list[i], c = logoCache[url];
+      if (!fancy || c === "x") return plain(url);
+      if (c) return use(c, url);
+      var probe = new Image();
+      probe.crossOrigin = "anonymous"; probe.referrerPolicy = "no-referrer";
+      probe.onload = function () {
+        if (probe.naturalWidth <= 8) return next();
+        var r = null; try { r = processLogo(probe, url); } catch (e) { r = null; }
+        if (!r) { logoCache[url] = "x"; return plain(url); }
+        logoCache[url] = r; use(r, url);
+      };
+      probe.onerror = function () { plain(url); }; // missing, or the site does not allow reading it
+      probe.src = url;
+    }
+    tryOne();
   }
   // ---------- home grid: order, wiggle mode and dragging ----------
   var BUILTIN = {};
@@ -1117,7 +1218,7 @@
     keys.forEach(function (k) { nodes[k] = BUILTIN[k]; });
     var fresh = [];
     (state.links || []).forEach(function (l) {
-      var sig = JSON.stringify([l.name, l.url, l.color, l.icon]), cached = linkNodes[l.id];
+      var sig = JSON.stringify([l.name, l.url, l.color, l.icon, iconStyle()]), cached = linkNodes[l.id];
       if (cached && cached.sig === sig) { var cb = cached.node; cb.classList.remove("dragging", "merge-target"); cb.style.transform = ""; nodes[cb.dataset.key] = cb; keys.push(cb.dataset.key); return; }
       var b = document.createElement("button");
       b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
