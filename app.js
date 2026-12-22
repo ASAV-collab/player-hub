@@ -1260,6 +1260,10 @@
     add.type = "button"; add.className = "app"; add.id = "addAppBtn";
     add.innerHTML = '<span class="app-ic ic-add">+</span><span class="app-nm">Add App</span>';
     grid.appendChild(add);
+    var nf = document.createElement("button");
+    nf.type = "button"; nf.className = "app"; nf.id = "newFolderBtn";
+    nf.innerHTML = '<span class="app-ic ic-add ic-newf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.8v5.4M9.3 13.5h5.4"/></svg></span><span class="app-nm">New Folder</span>';
+    grid.appendChild(nf);
     if ($("folderSheet") && !$("folderSheet").hidden) renderFolderSheet();
   }
   function saveHomeOrder() {
@@ -1282,6 +1286,81 @@
     var t2 = $("homeGrid").querySelector('.app[data-key="' + targetKey + '"]'); if (t2 && targetKey.indexOf("f:") !== 0) t2.remove();
     saveHomeOrder(); renderHome();
     return fid;
+  }
+  // ---------- make a folder by ticking apps (New Folder tile, or "Add or remove apps" in an open folder) ----------
+  function homeKeysInOrder() {
+    var F = homeFolders(), out = [], seen = {};
+    var push = function (k) { if (homeNodes[k] && !seen[k]) { seen[k] = 1; out.push(k); } };
+    Array.prototype.forEach.call($("homeGrid").querySelectorAll(".app[data-key]"), function (b) {
+      var k = b.dataset.key;
+      if (k.indexOf("f:") === 0) { var f = F[k.slice(2)]; if (f) f.items.forEach(push); } else push(k);
+    });
+    Object.keys(homeNodes).forEach(push);
+    return out;
+  }
+  function folderPicker(fid) {
+    var F = homeFolders(), f = fid ? F[fid] : null;
+    if (fid && !f) return;
+    var inF = {};
+    Object.keys(F).forEach(function (id) { (F[id].items || []).forEach(function (k) { inF[k] = id; }); });
+    var keys = homeKeysInOrder(), picked = {};
+    if (f) f.items.forEach(function (k) { picked[k] = 1; });
+    var tiles = keys.map(function (k) {
+      var nmEl = homeNodes[k].querySelector(".app-nm"), nm = nmEl ? nmEl.textContent : "";
+      var where = inF[k] && inF[k] !== fid ? (F[inF[k]].name || "Folder") : "";
+      return '<button type="button" class="pk' + (picked[k] ? " on" : "") + '" data-k="' + esc(k) + '" aria-pressed="' + (picked[k] ? "true" : "false") + '">' +
+        '<span class="pk-ic">' + miniIcon(k) + '<span class="pk-tick">&#10003;</span></span><span class="pk-nm">' + esc(nm) + "</span>" +
+        (where ? '<span class="pk-in">in ' + esc(where) + "</span>" : "") + "</button>";
+    }).join("");
+    openModal(f ? "Add or Remove Apps" : "New Folder",
+      '<label class="fld"><span>Folder name</span><input id="nfName" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Games" value="' + esc(f ? (f.name || "Folder") : "") + '"></label>' +
+      '<p class="modalsub">Tap the apps you want in this folder.' + (f ? " Tap a ticked app to take it out." : "") + ' <b id="nfCount"></b></p>' +
+      '<div class="pk-grid">' + tiles + "</div>" +
+      '<p class="err" id="nfErr" hidden></p>' +
+      '<div class="m-actions"><button class="btn" id="nfCancel" type="button">Cancel</button><button class="btn primary" id="nfSave" type="button">' + (f ? "Save" : "Make Folder") + "</button></div>", function (m) {
+      var count = function () { var n = Object.keys(picked).length; m.querySelector("#nfCount").textContent = n ? n + (n === 1 ? " app picked" : " apps picked") : ""; };
+      count();
+      m.querySelector(".pk-grid").addEventListener("click", function (e) {
+        var b = e.target.closest(".pk"); if (!b) return;
+        var k = b.dataset.k;
+        if (picked[k]) delete picked[k]; else picked[k] = 1;
+        b.classList.toggle("on", !!picked[k]); b.setAttribute("aria-pressed", picked[k] ? "true" : "false");
+        m.querySelector("#nfErr").hidden = true; count();
+      });
+      m.querySelector("#nfCancel").onclick = closeModal;
+      m.querySelector("#nfSave").onclick = function () {
+        var sel = keys.filter(function (k) { return picked[k]; });
+        if (!sel.length) { var er = m.querySelector("#nfErr"); er.textContent = "Tap at least one app to put in the folder."; er.hidden = false; return; }
+        var name = m.querySelector("#nfName").value.trim().slice(0, 20) || "Folder";
+        var F2 = homeFolders(), id = fid;
+        var order = Array.prototype.map.call($("homeGrid").querySelectorAll(".app[data-key]"), function (b) { return b.dataset.key; });
+        if (!id || !F2[id]) {
+          id = uid(); F2[id] = { name: name, items: [] };
+          // put the new folder where the first picked app was (or where its old folder is), else at the end
+          var at = -1;
+          sel.some(function (k) { var i = order.indexOf(k); if (i < 0 && inF[k]) i = order.indexOf("f:" + inF[k]); if (i >= 0) { at = i; return true; } return false; });
+          order.splice(at < 0 ? order.length : at, 0, "f:" + id);
+        }
+        var tgt = F2[id];
+        // take picked apps out of any other folder, and drop folders left empty
+        Object.keys(F2).forEach(function (oid) {
+          if (oid === id) return;
+          F2[oid].items = (F2[oid].items || []).filter(function (k) { return !picked[k]; });
+          if (!F2[oid].items.length) { delete F2[oid]; order = order.filter(function (k) { return k !== "f:" + oid; }); }
+        });
+        var removed = (tgt.items || []).filter(function (k) { return !picked[k]; });
+        var kept = (tgt.items || []).filter(function (k) { return picked[k]; });
+        tgt.items = kept.concat(sel.filter(function (k) { return kept.indexOf(k) < 0; }));
+        tgt.name = name;
+        order = order.filter(function (k) { return !picked[k]; });
+        var fat = order.indexOf("f:" + id);
+        Array.prototype.splice.apply(order, [fat < 0 ? order.length : fat + 1, 0].concat(removed));
+        state.homeOrder = { order: order, folders: F2, updatedAt: Date.now() };
+        save(); closeModal(); renderHome();
+        if (openFolderId === id) renderFolderSheet();
+        toast(f ? "Folder updated" : 'Folder "' + name + '" made with ' + sel.length + (sel.length === 1 ? " app" : " apps"));
+      };
+    });
   }
   // ---------- open folder ----------
   var openFolderId = null;
@@ -1327,6 +1406,7 @@
     homeEditing = !!on;
     $("homeGrid").classList.toggle("editing", homeEditing);
     $("homeDone").hidden = !homeEditing;
+    if ($("homeHint")) $("homeHint").hidden = !homeEditing;
     if ($("folderSheet")) $("folderSheet").classList.toggle("editing", homeEditing);
   }
   function homeEditOff() { if (homeEditing) setHomeEditing(false); if (openFolderId) closeFolder(); }
@@ -1371,6 +1451,10 @@
     done.type = "button"; done.id = "homeDone"; done.className = "home-done"; done.textContent = "Done"; done.hidden = true;
     grid.parentNode.insertBefore(done, grid);
     done.addEventListener("click", function () { setHomeEditing(false); });
+    var hint = document.createElement("p");
+    hint.id = "homeHint"; hint.className = "home-hint"; hint.hidden = true;
+    hint.textContent = "Drag one app onto another to make a folder, or tap New Folder at the end.";
+    grid.parentNode.insertBefore(hint, grid);
     function place(el, e) {
       el.style.transform = "none";
       var r = el.getBoundingClientRect();
@@ -1394,13 +1478,13 @@
       if (t && t !== el && t.parentNode === grid) {
         var ic = t.querySelector(".app-ic") || t, r = ic.getBoundingClientRect();
         var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-        var centered = r.width ? (Math.abs(e.clientX - cx) < r.width * 0.42 && Math.abs(e.clientY - cy) < r.height * 0.62) : true;
+        var centered = r.width ? (Math.abs(e.clientX - cx) < r.width * 0.5 && Math.abs(e.clientY - cy) < r.height * 0.7) : true;
         var canMerge = el.dataset.key.indexOf("f:") !== 0;
         var zone = centered && canMerge ? "merge" : "move";
         if (press.hoverEl !== t || press.hoverZone !== zone) {
           clearMerge(); press.hoverEl = t; press.hoverZone = zone;
           if (zone === "merge") {
-            press.mergeTimer = setTimeout(function () { if (press && press.hoverEl === t && press.hoverZone === "merge") { press.mergeEl = t; press.mergeKey = t.dataset.key; t.classList.add("merge-target"); try { if (navigator.vibrate) navigator.vibrate(10); } catch (er) {} } }, 450);
+            press.mergeTimer = setTimeout(function () { if (press && press.hoverEl === t && press.hoverZone === "merge") { press.mergeEl = t; press.mergeKey = t.dataset.key; t.classList.add("merge-target"); try { if (navigator.vibrate) navigator.vibrate(10); } catch (er) {} } }, 250);
           } else {
             press.moveTimer = setTimeout(function () {
               if (!press || press.hoverEl !== t || press.hoverZone !== "move" || t.parentNode !== grid) return;
@@ -1436,7 +1520,14 @@
         press.el.classList.remove("dragging"); press.el.style.transform = "";
         homeDragging = false; suppressUntil = Date.now() + 450;
         press = null;
-        if (mk) { mergeIntoFolder(dk, mk); return; }
+        if (mk) {
+          var made = mergeIntoFolder(dk, mk);
+          if (made && mk.indexOf("f:") !== 0) {
+            toast("Folder made. Type a name for it.");
+            setTimeout(function () { openFolder(made); var nm = $("folderName"); if (nm) { nm.focus(); nm.select(); } }, 120);
+          }
+          return;
+        }
         saveHomeOrder();
       }
       press = null;
@@ -1483,6 +1574,7 @@
         return;
       }
       if (e.target.closest("#addAppBtn")) { setHomeEditing(false); linkModal(null); return; }
+      if (e.target.closest("#newFolderBtn")) { setHomeEditing(false); folderPicker(null); return; }
       var b = e.target.closest(".app[data-key]"); if (!b) return;
       if (b.dataset.folder) { openFolder(b.dataset.folder); return; }
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
@@ -1501,6 +1593,7 @@
     var sheet = $("folderSheet"), g = $("folderGrid"), fp = null;
     $("folderScrim").addEventListener("click", closeFolder);
     $("folderClose").addEventListener("click", closeFolder);
+    $("folderAdd").addEventListener("click", function () { if (openFolderId) folderPicker(openFolderId); });
     $("folderName").addEventListener("change", function () { var f = homeFolders()[openFolderId]; if (!f) return; f.name = this.value.trim().slice(0, 20) || "Folder"; saveHomeOrder(); renderHome(); });
     $("folderName").addEventListener("keydown", function (e) { if (e.key === "Enter") this.blur(); });
     g.addEventListener("pointerdown", function (e) {

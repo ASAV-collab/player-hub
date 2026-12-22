@@ -843,3 +843,20 @@ html[data-icons="dark"] .hwd-big{color:color-mix(in srgb,var(--tint) 70%,#fff)}
 .tp-dark{background:radial-gradient(120% 60% at 50% 0%,rgba(59,130,246,.18),transparent 60%),#0B0F17}
 .tp-dark i,.tp-light i{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c))}
 .tp-light{background:#E7EBF2}
+
+/* ===== Easier folders: New Folder tile, app picker, folder "Add or remove apps" ===== */
+.ic-newf svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.home-hint{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;margin:0;max-width:calc(100% - 32px);padding:9px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;text-align:center;box-shadow:0 8px 24px var(--shadow);pointer-events:none}
+.home-hint[hidden]{display:none}
+.pk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 6px;max-height:46vh;max-height:46dvh;overflow-y:auto;padding:4px 2px 8px;margin:6px 0 4px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pk{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:6px 2px;border-radius:14px;background:transparent;color:var(--text);border:1.5px solid transparent;transition:background .15s,border-color .15s}
+.pk.on{background:color-mix(in srgb,var(--accent,var(--blue)) 16%,transparent);border-color:color-mix(in srgb,var(--accent,var(--blue)) 60%,transparent)}
+.pk-ic{position:relative;width:52px;height:52px;display:block}
+.pk-ic .app-ic{position:absolute;left:0;top:0;width:64px!important;height:64px!important;margin:0;transform:scale(.8125)!important;transform-origin:top left;animation:none!important;pointer-events:none}
+.pk-tick{position:absolute;right:-5px;top:-5px;width:22px;height:22px;border-radius:50%;background:var(--accent,var(--blue));color:#fff;font-size:13px;font-weight:800;display:none;align-items:center;justify-content:center;border:2px solid var(--card);z-index:3}
+.pk.on .pk-tick{display:flex}
+.pk-nm{font-size:11.5px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-in{font-size:10px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nfCount{color:var(--accent,var(--blue));font-weight:700}
+.fsheet-add{display:block;margin:16px auto 0;min-height:38px;padding:0 18px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700;font-size:14px}
+html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
