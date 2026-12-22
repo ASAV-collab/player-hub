@@ -1066,7 +1066,7 @@
   function wireIcon(btn, l) {
     var img = btn.querySelector(".lk-img"), list = iconCandidates(l), i = 0;
     if (!img || !list.length) { if (img) img.remove(); return; }
-    img.onload = function () { if (img.naturalWidth > 8) btn.querySelector(".app-ic").classList.add("has-img"); else img.onerror(); };
+    img.onload = function () { if (img.naturalWidth > 8) { btn.querySelector(".app-ic").classList.add("has-img"); if (btn.dataset.key) refreshMinis(btn.dataset.key); } else img.onerror(); };
     img.onerror = function () { i++; if (i < list.length) img.src = list[i]; else img.remove(); };
     img.src = list[0];
   }
@@ -1074,14 +1074,21 @@
   var BUILTIN = {};
   Array.prototype.forEach.call($("homeGrid").querySelectorAll(".app[data-go]"), function (b) { b.dataset.key = "b:" + b.dataset.go; BUILTIN[b.dataset.key] = b; });
   var homeEditing = false, homeDragging = false;
-  var homeNodes = {};
+  var homeNodes = {}, linkNodes = {};
   function homeFolders() { if (!state.homeOrder) state.homeOrder = { order: [], folders: {}, updatedAt: 0 }; if (!state.homeOrder.folders || typeof state.homeOrder.folders !== "object") state.homeOrder.folders = {}; return state.homeOrder.folders; }
+  function miniIcon(k) {
+    var n = homeNodes[k], ic = n && n.querySelector(".app-ic"); if (!ic) return "";
+    var c = ic.cloneNode(true);
+    Array.prototype.forEach.call(c.querySelectorAll(".app-badge,.app-del,.fout"), function (x) { x.remove(); });
+    c.removeAttribute("id"); Array.prototype.forEach.call(c.querySelectorAll("[id]"), function (x) { x.removeAttribute("id"); });
+    return c.outerHTML;
+  }
   function folderTileHTML(fid, f) {
-    var minis = (f.items || []).slice(0, 9).map(function (k) {
-      var n = homeNodes[k], ic = n && n.querySelector(".app-ic");
-      return ic ? '<span class="fmini">' + ic.outerHTML + "</span>" : "";
-    }).join("");
+    var minis = (f.items || []).slice(0, 9).map(function (k) { return '<span class="fmini" data-k="' + esc(k) + '">' + miniIcon(k) + "</span>"; }).join("");
     return '<span class="app-ic ic-folder"><span class="fgrid">' + minis + '</span></span><span class="app-nm">' + esc(f.name || "Folder") + "</span>";
+  }
+  function refreshMinis(k) {
+    Array.prototype.forEach.call(document.querySelectorAll('.fmini[data-k="' + k + '"]'), function (m) { m.innerHTML = miniIcon(k); });
   }
   function renderCustomApps() {
     if (homeDragging) return;
@@ -1092,10 +1099,13 @@
     keys.forEach(function (k) { nodes[k] = BUILTIN[k]; });
     var fresh = [];
     (state.links || []).forEach(function (l) {
+      var sig = JSON.stringify([l.name, l.url, l.color, l.icon]), cached = linkNodes[l.id];
+      if (cached && cached.sig === sig) { var cb = cached.node; cb.classList.remove("dragging", "merge-target"); cb.style.transform = ""; nodes[cb.dataset.key] = cb; keys.push(cb.dataset.key); return; }
       var b = document.createElement("button");
       b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
       b.innerHTML = linkIconHTML(l) + '<span class="app-nm">' + esc(l.name) + '</span><span class="app-del" role="button" aria-label="Remove ' + esc(l.name) + '">&#8722;</span>';
       nodes[b.dataset.key] = b; keys.push(b.dataset.key); fresh.push([b, l]);
+      linkNodes[l.id] = { sig: sig, node: b };
     });
     homeNodes = nodes;
     // folders: drop missing apps, and remove folders that end up empty
