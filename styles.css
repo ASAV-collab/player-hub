@@ -543,3 +543,23 @@ html[data-theme="light"] .ck{background:#E5E5EA;color:#111}
 .hwd-big{font-size:19px;font-weight:800;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hwd-sub{font-size:11px;opacity:.88;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:360px){ .hwd-big{font-size:16px} .hwd{padding:9px 8px} }
+
+/* Calendar: fill the phone screen with bigger days */
+body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
+#view-cal{gap:10px;overflow-x:hidden;max-width:100%}
+#view-cal .calhead{padding:0 6px}
+#view-cal .calhead h2{font-size:clamp(18px,5.4vw,24px);white-space:nowrap}
+#view-cal .nav{gap:4px;flex:none}
+#view-cal .nav .iconbtn{width:40px;height:40px;font-size:24px}
+#view-cal .caltabs{margin:0 4px}
+#view-cal .cal{padding:8px 3px 6px;border-radius:16px}
+#view-cal .dow{font-size:13px;padding-bottom:4px}
+#view-cal .grid{gap:2px}
+#view-cal .cell{min-height:0;aspect-ratio:1/1.18;padding:5px 0 3px;font-size:clamp(17px,5vw,22px);overflow:hidden;border-radius:12px}
+#view-cal .num{min-width:clamp(30px,9vw,38px);height:clamp(30px,9vw,38px)}
+#view-cal .dots{height:9px;margin-top:3px}
+#view-cal .dot{width:8px;height:8px}
+#view-cal .legend{font-size:12px}
+#view-cal .day{margin-top:6px;padding:0 4px}
+#view-cal .dayhead h2{font-size:clamp(17px,4.8vw,21px)}
+@media (min-width:560px){ #view-cal .cell{aspect-ratio:auto;min-height:72px} }
