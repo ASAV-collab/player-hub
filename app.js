@@ -1590,7 +1590,7 @@
   })();
   // folder sheet: tap an app to open it; while wiggling, drag it out (or tap Take out), rename at the top
   (function () {
-    var sheet = $("folderSheet"), g = $("folderGrid"), fp = null;
+    var sheet = $("folderSheet"), g = $("folderGrid"), fp = null, tapEl = null;
     $("folderScrim").addEventListener("click", closeFolder);
     $("folderClose").addEventListener("click", closeFolder);
     $("folderAdd").addEventListener("click", function () { if (openFolderId) folderPicker(openFolderId); });
@@ -1600,7 +1600,7 @@
       delete g.dataset.skip;
       var el = e.target.closest(".app[data-key]"); if (!el || e.target.closest(".fout")) return;
       fp = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, t: null, armed: homeEditing };
-      try { g.setPointerCapture(e.pointerId); } catch (er) {}
+      tapEl = el; // remember the app pressed, so the tap still opens it even if the click lands on the grid
       if (!homeEditing) fp.t = setTimeout(function () { setHomeEditing(true); if (fp) fp.armed = true; fp && (fp.long = true); }, 500);
     });
     g.addEventListener("pointermove", function (e) {
@@ -1608,6 +1608,7 @@
       if (!fp.armed) { if (Math.abs(e.clientX - fp.x) + Math.abs(e.clientY - fp.y) > 8) { clearTimeout(fp.t); fp = null; } return; }
       var r = sheet.querySelector(".fsheet-panel").getBoundingClientRect();
       var outside = r.width && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+      if (!fp.captured) { fp.captured = true; try { g.setPointerCapture(e.pointerId); } catch (er) {} } // capture only once a drag really starts
       fp.el.classList.add("dragging"); fp.el.style.transform = "translate(" + (e.clientX - fp.x) + "px," + (e.clientY - fp.y) + "px) scale(1.1)";
       if (outside) { var k = fp.el.dataset.key; fp.el.classList.remove("dragging"); fp.el.style.transform = ""; fp = null; takeOutOfFolder(k, true); toast("Moved out of the folder"); }
     });
@@ -1617,7 +1618,7 @@
     g.addEventListener("click", function (e) {
       if (g.dataset.skip) { delete g.dataset.skip; return; }
       var out = e.target.closest(".fout"); if (out) { takeOutOfFolder(out.closest(".app").dataset.key); toast("Moved out of the folder"); return; }
-      var b = e.target.closest(".app[data-key]"); if (!b) return;
+      var b = e.target.closest(".app[data-key]") || (tapEl && g.contains(tapEl) ? tapEl : null); tapEl = null; if (!b) return;
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
       var go = b.dataset.go; closeFolder();
