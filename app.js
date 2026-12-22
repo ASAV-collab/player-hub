@@ -1077,13 +1077,23 @@
     if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = "https://" + s;
     try { var u = new URL(s); if (u.protocol !== "https:" || !u.hostname || u.hostname.indexOf(".") < 0) return null; return u.href; } catch (e) { return null; }
   }
+  // logo look-up services, used when the site's own files don't give a logo (or only a tiny one)
+  function serviceIcons(u) {
+    return [
+      "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=" + encodeURIComponent(u.origin) + "&size=128",
+      "https://icons.duckduckgo.com/ip3/" + u.hostname + ".ico"
+    ];
+  }
+  function isService(url) { return /^https:\/\/(t3\.gstatic\.com\/faviconV2|icons\.duckduckgo\.com\/)/.test(url); }
   function iconCandidates(l) {
     var out = [];
     if (l.icon) out.push(l.icon);
     try {
-      var u = new URL(l.url), dir = u.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
-      ["apple-touch-icon.png", "favicon.png", "favicon.ico", "images/favicon.ico", "icon-192.png"].forEach(function (f) { out.push(dir + f); });
-      out.push(u.origin + "/apple-touch-icon.png", u.origin + "/favicon.ico");
+      var u = new URL(l.url), dir = u.href.replace(/[?#].*$/, "").replace(/[^/]*$/, ""), svc = serviceIcons(u);
+      // big app-style icons first, then a look-up service, then the small favicon files
+      out.push(dir + "apple-touch-icon.png", u.origin + "/apple-touch-icon.png", svc[0]);
+      ["icon-192.png", "favicon.png", "favicon.ico", "images/favicon.ico"].forEach(function (f) { out.push(dir + f); });
+      out.push(u.origin + "/favicon.ico", svc[1]);
     } catch (e) {}
     return out.filter(function (x, i, a) { return a.indexOf(x) === i; });
   }
@@ -1165,7 +1175,7 @@
     function next() { i++; if (i < list.length) tryOne(); else img.remove(); }
     function plain(url) {
       img.onload = function () {
-        if (img.naturalWidth <= 8) return next();
+        if (img.naturalWidth <= (isService(url) ? 20 : 8)) return next(); // a service's tiny stand-in globe is not a logo
         if (fancy) { if (!logoCache[url]) logoCache[url] = "x"; shown(img.naturalWidth >= 96 ? "full" : "fit"); } else shown("");
       };
       img.onerror = next;
@@ -1179,7 +1189,7 @@
       var probe = new Image();
       probe.crossOrigin = "anonymous"; probe.referrerPolicy = "no-referrer";
       probe.onload = function () {
-        if (probe.naturalWidth <= 8) return next();
+        if (probe.naturalWidth <= (isService(url) ? 20 : 8)) return next();
         var r = null; try { r = processLogo(probe, url); } catch (e) { r = null; }
         if (!r) { logoCache[url] = "x"; return plain(url); }
         logoCache[url] = r; use(r, url);
