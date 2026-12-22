@@ -1025,6 +1025,24 @@
   }
   // ---------- custom link apps ("+ Add App"), saved only in your own account ----------
   var APP_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#64748B"];
+  // Open a saved home-screen link. In the Windows "All in One" app (Edge), hand it to Opera GX
+  // through the allinoneopera:// helper installed on the laptop; phones and other devices keep window.open.
+  function openSavedLink(url) {
+    var ua = navigator.userAgent || "";
+    var mobile = /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!mobile && /Windows NT/i.test(ua) && /^https:\/\//i.test(url)) {
+      try {
+        var a = document.createElement("a");
+        a.href = "allinoneopera://open?url=" + encodeURIComponent(url);
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { try { a.remove(); } catch (e2) {} }, 1000);
+        return;
+      } catch (e) {}
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
   function cleanUrl(raw) {
     var s = String(raw || "").trim(); if (!s) return null;
     if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = "https://" + s;
@@ -1359,7 +1377,7 @@
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) {
         var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0];
-        if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer");
+        if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url));
         return;
       }
       var go = b.dataset.go;
@@ -1397,7 +1415,7 @@
       var out = e.target.closest(".fout"); if (out) { takeOutOfFolder(out.closest(".app").dataset.key); toast("Moved out of the folder"); return; }
       var b = e.target.closest(".app[data-key]"); if (!b) return;
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
-      if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer"); return; }
+      if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
       var go = b.dataset.go; closeFolder();
       if (go === "settings") settingsModal(); else showTab(go);
     });
