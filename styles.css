@@ -652,3 +652,47 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 .mu-pick{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px;font-size:15px;border-bottom:1px solid var(--line)}
 .mu-pick input{width:22px;height:22px;accent-color:#E11D48;flex:none}
 .mu-pick small{color:var(--muted)}
+
+/* ---------- Laptop / desktop layout (wide screens only; phones stay the same) ---------- */
+@media (min-width:1024px){
+  .topbar{max-width:1180px;padding-left:28px;padding-right:28px}
+  #main{max-width:1180px;padding:8px 28px 48px}
+  body.at-home #main{padding-bottom:48px}
+  /* Home: clock on the left, the three widgets large across the top, 8 apps per row */
+  #view-home{display:grid;grid-template-columns:minmax(240px,1fr) 2.2fr;column-gap:28px;row-gap:22px;align-items:center}
+  #view-home .home-top{grid-column:1;text-align:left}
+  .home-time{font-size:72px}
+  .home-date{font-size:18px}
+  #view-home .home-widget{grid-column:2;gap:16px}
+  #view-home > :not(.home-top):not(.home-widget){grid-column:1 / -1}
+  .hwd{min-height:132px;padding:16px 18px 14px;border-radius:24px}
+  .hwd-lbl{font-size:13.5px}
+  .hwd-big{font-size:28px}
+  .hwd-sub{font-size:13px}
+  .home-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:30px 16px;padding:12px 0}
+  .app-ic{width:76px;height:76px;font-size:38px;border-radius:18px}
+  .app-nm{font-size:13.5px}
+  .app{cursor:pointer}
+  /* Apps open in a roomy centered panel instead of a stretched phone screen */
+  .view:not(#view-home){max-width:920px;width:100%;margin:6px auto 0;padding:26px 30px 30px;border-radius:26px;background:color-mix(in srgb,var(--card) 55%,transparent);border:1px solid var(--line);box-shadow:0 12px 40px var(--shadow)}
+  #view-calc{max-width:520px}
+  .calc{min-height:0;max-width:420px}
+  .calc-disp{font-size:80px}
+  .ck{font-size:32px}
+  .ck.fn{font-size:26px}
+  .ck.op{font-size:36px}
+  .sticky-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+  .memo-note .ntext{min-height:60vh}
+  .mu-mini{max-width:860px;bottom:20px}
+  .mu-full{padding-top:28px}
+  .mu-bigart{width:300px}
+  button,.seg-btn,.mu-row,.sticky{cursor:pointer}
+  .toast{bottom:28px}
+  body:has(#view-cal:not([hidden])) #main{padding-left:28px;padding-right:28px}
+}
+@media (min-width:1400px){ .home-grid{grid-template-columns:repeat(10,minmax(0,1fr))} }
+
+/* "take out of folder" badge, only while wiggling inside an open folder */
+.fout{display:none}
+.fsheet.editing .fout{display:flex;position:absolute;top:-6px;right:calc(50% - 40px);width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:15px;font-weight:800;align-items:center;justify-content:center;border:2px solid var(--card);z-index:3;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.fsheet-grid{touch-action:none}

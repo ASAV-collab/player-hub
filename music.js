@@ -390,6 +390,7 @@
       if (M.sheet && M.sheet.type === "add") return;
       render();
     },
+    escape: function () { if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
     busy: function () { return !!M.busy || (!!M.cur && !audio.paused); },
     _m: M, _audio: audio, _import: importFiles, _ready: function () { return db(); }
   };

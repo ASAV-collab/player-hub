@@ -201,7 +201,17 @@
   function closeModal() { $("modal").hidden = true; $("scrim").hidden = true; $("modalBody").innerHTML = ""; modalOpen = null; }
   $("modalClose").addEventListener("click", closeModal);
   $("scrim").addEventListener("click", closeModal);
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modalOpen) closeModal(); });
+  // Escape: close the top thing (window, folder, music player), then leave the open app for Home (handy on a laptop)
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (modalOpen) { closeModal(); return; }
+    if ($("folderSheet") && !$("folderSheet").hidden) { if (typeof closeFolder === "function") closeFolder(); return; }
+    if (window.PlayerHubMusic && window.PlayerHubMusic.escape && window.PlayerHubMusic.escape()) return;
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) { ae.blur(); return; }
+    if (homeEditing) { setHomeEditing(false); return; }
+    if (currentTab !== "home") showTab("home");
+  });
 
   // ---------- completions / streak ----------
   function doneList(k) { return Array.isArray(state.done[k]) ? state.done[k] : []; }
@@ -1153,10 +1163,15 @@
     var nm = $("folderName");
     if (document.activeElement !== nm) nm.value = f.name || "Folder";
     var g = $("folderGrid"); g.innerHTML = "";
-    f.items.forEach(function (k) { var n = homeNodes[k]; if (n) g.appendChild(n); });
+    f.items.forEach(function (k) {
+      var n = homeNodes[k]; if (!n) return;
+      // small "take out" badge, shown only while the icons wiggle inside an open folder
+      if (!n.querySelector(".fout")) { var o = document.createElement("span"); o.className = "fout"; o.setAttribute("role", "button"); o.setAttribute("aria-label", "Take out of folder"); o.innerHTML = "&#8599;"; n.appendChild(o); }
+      g.appendChild(n);
+    });
     $("folderSheet").classList.toggle("editing", homeEditing);
   }
-  function takeOutOfFolder(key) {
+  function takeOutOfFolder(key, close) {
     var F = homeFolders(), f = F[openFolderId]; if (!f) return;
     f.items = f.items.filter(function (k) { return k !== key; });
     var order = Array.prototype.map.call($("homeGrid").querySelectorAll(".app[data-key]"), function (b) { return b.dataset.key; });
@@ -1166,7 +1181,7 @@
     if (gone) { delete F[openFolderId]; order = order.filter(function (k) { return k !== "f:" + openFolderId; }); }
     state.homeOrder = { order: order, folders: F, updatedAt: Date.now() };
     save();
-    if (gone) closeFolder(); else { renderHome(); renderFolderSheet(); }
+    if (gone || close) { closeFolder(); renderHome(); } else { renderHome(); renderFolderSheet(); }
   }
   function setHomeEditing(on) {
     homeEditing = !!on;
@@ -1349,8 +1364,10 @@
     $("folderName").addEventListener("change", function () { var f = homeFolders()[openFolderId]; if (!f) return; f.name = this.value.trim().slice(0, 20) || "Folder"; saveHomeOrder(); renderHome(); });
     $("folderName").addEventListener("keydown", function (e) { if (e.key === "Enter") this.blur(); });
     g.addEventListener("pointerdown", function (e) {
+      delete g.dataset.skip;
       var el = e.target.closest(".app[data-key]"); if (!el || e.target.closest(".fout")) return;
-      fp = { el: el, x: e.clientX, y: e.clientY, t: null, armed: homeEditing };
+      fp = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, t: null, armed: homeEditing };
+      try { g.setPointerCapture(e.pointerId); } catch (er) {}
       if (!homeEditing) fp.t = setTimeout(function () { setHomeEditing(true); if (fp) fp.armed = true; fp && (fp.long = true); }, 500);
     });
     g.addEventListener("pointermove", function (e) {
@@ -1359,12 +1376,14 @@
       var r = sheet.querySelector(".fsheet-panel").getBoundingClientRect();
       var outside = r.width && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
       fp.el.classList.add("dragging"); fp.el.style.transform = "translate(" + (e.clientX - fp.x) + "px," + (e.clientY - fp.y) + "px) scale(1.1)";
-      if (outside) { var k = fp.el.dataset.key; fp.el.classList.remove("dragging"); fp.el.style.transform = ""; fp = null; takeOutOfFolder(k); toast("Moved out of the folder"); }
+      if (outside) { var k = fp.el.dataset.key; fp.el.classList.remove("dragging"); fp.el.style.transform = ""; fp = null; takeOutOfFolder(k, true); toast("Moved out of the folder"); }
     });
+    // on iPhone, keep the finger's drag from turning into a page scroll (which cancels the drag)
+    g.addEventListener("touchmove", function (e) { if (fp && fp.armed) e.preventDefault(); }, { passive: false });
     ["pointerup", "pointercancel"].forEach(function (ev) { g.addEventListener(ev, function () { if (!fp) return; clearTimeout(fp.t); fp.el.classList.remove("dragging"); fp.el.style.transform = ""; if (fp.long) fp.skipClick = true; var s2 = fp.skipClick; fp = null; if (s2) g.dataset.skip = "1"; }); });
     g.addEventListener("click", function (e) {
       if (g.dataset.skip) { delete g.dataset.skip; return; }
-      var out = e.target.closest(".fout"); if (out) { takeOutOfFolder(out.closest(".app").dataset.key); return; }
+      var out = e.target.closest(".fout"); if (out) { takeOutOfFolder(out.closest(".app").dataset.key); toast("Moved out of the folder"); return; }
       var b = e.target.closest(".app[data-key]"); if (!b) return;
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) window.open(cleanUrl(l.url), "_blank", "noopener,noreferrer"); return; }
