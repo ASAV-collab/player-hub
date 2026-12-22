@@ -1214,7 +1214,8 @@
   }
   function folderTileHTML(fid, f) {
     var minis = (f.items || []).slice(0, 9).map(function (k) { return '<span class="fmini" data-k="' + esc(k) + '">' + miniIcon(k) + "</span>"; }).join("");
-    return '<span class="app-ic ic-folder"><span class="fgrid">' + minis + '</span></span><span class="app-nm">' + esc(f.name || "Folder") + "</span>";
+    var longWord = String(f.name || "").split(/\s+/).some(function (w) { return w.length >= 10; });
+    return '<span class="app-ic ic-folder"><span class="fgrid">' + minis + '</span></span><span class="app-nm' + (longWord ? " nm-long" : "") + '">' + esc(f.name || "Folder") + "</span>";
   }
   function refreshMinis(k) {
     Array.prototype.forEach.call(document.querySelectorAll('.fmini[data-k="' + k + '"]'), function (m) { m.innerHTML = miniIcon(k); });
@@ -1232,7 +1233,8 @@
       if (cached && cached.sig === sig) { var cb = cached.node; cb.classList.remove("dragging", "merge-target"); cb.style.transform = ""; nodes[cb.dataset.key] = cb; keys.push(cb.dataset.key); return; }
       var b = document.createElement("button");
       b.type = "button"; b.className = "app"; b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
-      b.innerHTML = linkIconHTML(l) + '<span class="app-nm">' + esc(l.name) + '</span><span class="app-del" role="button" aria-label="Remove ' + esc(l.name) + '">&#8722;</span>';
+      var longWord = String(l.name || "").split(/\s+/).some(function (w) { return w.length >= 10; });
+      b.innerHTML = linkIconHTML(l) + '<span class="app-nm' + (longWord ? " nm-long" : "") + '">' + esc(l.name) + '</span><span class="app-del" role="button" aria-label="Remove ' + esc(l.name) + '">&#8722;</span>';
       nodes[b.dataset.key] = b; keys.push(b.dataset.key); fresh.push([b, l]);
       linkNodes[l.id] = { sig: sig, node: b };
     });

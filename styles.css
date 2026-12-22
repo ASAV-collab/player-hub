@@ -868,3 +868,6 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 /* give each name the full width of its column, so words wrap between words instead of mid-word */
 .home-grid .app{width:100%}
 .home-grid .app-nm{width:100%;word-break:normal;overflow-wrap:anywhere}
+/* one long word (like GlowCandle) gets a touch smaller so it stays on one line */
+.app-nm.nm-long{font-size:12px;letter-spacing:-.1px}
+@media (min-width:800px){ .app-nm.nm-long{font-size:13.5px} }
