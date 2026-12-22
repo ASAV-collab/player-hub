@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], playlists: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -33,7 +33,7 @@
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
-    ["banks", "goals", "tasks", "folders", "links", "places", "memos"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    ["banks", "goals", "tasks", "folders", "links", "places", "memos", "playlists"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.homeOrder && typeof d.homeOrder === "object" && Array.isArray(d.homeOrder.order)) {
       var hf = {};
       if (d.homeOrder.folders && typeof d.homeOrder.folders === "object") Object.keys(d.homeOrder.folders).slice(0, 60).forEach(function (fid) { var f = d.homeOrder.folders[fid]; if (f && Array.isArray(f.items)) hf[fid] = { name: String(f.name || "Folder").slice(0, 20), items: f.items.map(String).slice(0, 100) }; });
@@ -82,6 +82,7 @@
     (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
     (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text]); });
+    (st.playlists || []).forEach(function (p) { map["playlist:" + p.id] = JSON.stringify([p.name, p.songs]); });
     (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
     (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
@@ -90,7 +91,7 @@
   }
   function eachRecord(st, fn) {
     fn(st.profile, "profile");
-    ["banks", "goals", "tasks", "folders", "links", "places", "memos"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    ["banks", "goals", "tasks", "folders", "links", "places", "memos", "playlists"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
   }
   // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
@@ -164,14 +165,15 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "notes", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "notes", "music", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
 
     document.body.classList.toggle("at-home", tab === "home");
     if (tab !== "home") homeEditOff();
-    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", notes: "Notes", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", notes: "Notes", music: "Music", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     if (tab === "notes" && window.PlayerHubNotes) window.PlayerHubNotes.show();
     if (tab !== "notes" && window.PlayerHubNotes) window.PlayerHubNotes.leave();
+    if (tab === "music" && window.PlayerHubMusic) window.PlayerHubMusic.show();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
     if (tab === "home") renderHome();
@@ -902,6 +904,7 @@
       if (next && typeof next === "object" && !Array.isArray(next.links)) next.links = [];
       if (next && typeof next === "object" && !Array.isArray(next.places)) next.places = [];
       if (next && typeof next === "object" && !Array.isArray(next.memos)) next.memos = [];
+      if (next && typeof next === "object" && !Array.isArray(next.playlists)) next.playlists = [];
       state = normalize(next);
       state.theme = theme; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
@@ -934,6 +937,7 @@
       if (window.PlayerHubGames) { try { window.PlayerHubGames.refresh(); } catch (e) {} }
       if (window.PlayerHubWeather && window.PlayerHubWeather.refresh) { try { window.PlayerHubWeather.refresh(); } catch (e) {} }
       if (window.PlayerHubNotes && window.PlayerHubNotes.refresh) { try { window.PlayerHubNotes.refresh(); } catch (e) {} }
+      if (window.PlayerHubMusic && window.PlayerHubMusic.refresh) { try { window.PlayerHubMusic.refresh(); } catch (e) {} }
     },
     toast: toast,
     esc: esc,
@@ -951,6 +955,16 @@
     newMemo: function () { var n = { id: uid(), text: "", createdAt: Date.now() }; state.memos.push(n); return n.id; },
     setMemo: function (id, text) { var n = state.memos.filter(function (x) { return x.id === id; })[0]; if (!n || n.text === text) return; n.text = String(text).slice(0, 20000); save(); },
     deleteMemo: function (id) { state.memos = state.memos.filter(function (x) { return x.id !== id; }); save(); },
+    // Music playlists (names + song order only; the songs stay on each device)
+    playlists: function () { return JSON.parse(JSON.stringify(state.playlists || [])); },
+    newPlaylist: function (name) { var p = { id: uid(), name: String(name || "Playlist").slice(0, 60), songs: [], createdAt: Date.now() }; state.playlists.push(p); save(); return p.id; },
+    setPlaylist: function (id, patch) {
+      var p = (state.playlists || []).filter(function (x) { return x.id === id; })[0]; if (!p) return;
+      if (patch.name != null) p.name = String(patch.name).slice(0, 60) || p.name;
+      if (Array.isArray(patch.songs)) p.songs = patch.songs.slice(0, 2000).map(function (x) { return { k: String(x.k).slice(0, 300), t: String(x.t || "").slice(0, 200) }; });
+      save();
+    },
+    deletePlaylist: function (id) { state.playlists = (state.playlists || []).filter(function (x) { return x.id !== id; }); save(); },
     places: function () { return (state.places || []).slice(); },
     addPlace: function (p) {
       var key = function (x) { return Number(x.lat).toFixed(2) + "," + Number(x.lon).toFixed(2); };
@@ -1213,25 +1227,32 @@
       try { grid.setPointerCapture(e.pointerId); } catch (er) {}
       place(press.el, e);
     }
-    function clearMerge() { if (press && press.mergeEl) press.mergeEl.classList.remove("merge-target"); if (press) { press.mergeEl = null; press.mergeKey = null; clearTimeout(press.mergeTimer); press.hoverEl = null; } }
+    function clearMerge() { if (press && press.mergeEl) press.mergeEl.classList.remove("merge-target"); if (press) { press.mergeEl = null; press.mergeKey = null; clearTimeout(press.mergeTimer); clearTimeout(press.moveTimer); press.hoverEl = null; press.hoverZone = null; } }
+    // Like iPhone: rest on the middle of an icon to make a folder; rest near its side to slide it over.
+    // Nothing moves the instant the finger touches another icon, so you can reach its middle.
     function moveDrag(e) {
       var el = press.el;
       var hit = document.elementFromPoint(e.clientX, e.clientY);
       var t = hit && hit.closest ? hit.closest(".app[data-key]") : null;
       if (t && t !== el && t.parentNode === grid) {
-        // over the middle of an icon: hold there to make a folder; near its edges: move past it
-        var r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + Math.min(r.height, 70) / 2;
-        var centered = r.width ? (Math.abs(e.clientX - cx) < r.width * 0.28 && Math.abs(e.clientY - cy) < 26) : true;
+        var ic = t.querySelector(".app-ic") || t, r = ic.getBoundingClientRect();
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var centered = r.width ? (Math.abs(e.clientX - cx) < r.width * 0.42 && Math.abs(e.clientY - cy) < r.height * 0.62) : true;
         var canMerge = el.dataset.key.indexOf("f:") !== 0;
-        if (centered && canMerge) {
-          if (press.hoverEl !== t) {
-            clearMerge(); press.hoverEl = t;
-            press.mergeTimer = setTimeout(function () { if (press && press.hoverEl === t) { press.mergeEl = t; press.mergeKey = t.dataset.key; t.classList.add("merge-target"); try { if (navigator.vibrate) navigator.vibrate(10); } catch (er) {} } }, 550);
+        var zone = centered && canMerge ? "merge" : "move";
+        if (press.hoverEl !== t || press.hoverZone !== zone) {
+          clearMerge(); press.hoverEl = t; press.hoverZone = zone;
+          if (zone === "merge") {
+            press.mergeTimer = setTimeout(function () { if (press && press.hoverEl === t && press.hoverZone === "merge") { press.mergeEl = t; press.mergeKey = t.dataset.key; t.classList.add("merge-target"); try { if (navigator.vibrate) navigator.vibrate(10); } catch (er) {} } }, 450);
+          } else {
+            press.moveTimer = setTimeout(function () {
+              if (!press || press.hoverEl !== t || press.hoverZone !== "move" || t.parentNode !== grid) return;
+              var items = Array.prototype.slice.call(grid.querySelectorAll(".app[data-key]"));
+              if (items.indexOf(t) > items.indexOf(el)) grid.insertBefore(el, t.nextSibling); else grid.insertBefore(el, t);
+              press.hoverEl = null; press.hoverZone = null;
+              if (lastPos) place(el, lastPos);
+            }, 260);
           }
-        } else {
-          clearMerge();
-          var items = Array.prototype.slice.call(grid.querySelectorAll(".app[data-key]"));
-          if (items.indexOf(t) > items.indexOf(el)) grid.insertBefore(el, t.nextSibling); else grid.insertBefore(el, t);
         }
       } else if (!t || t === el) clearMerge();
       place(el, e);
@@ -1252,9 +1273,9 @@
       clearTimeout(press.timer); clearTimeout(press.armTimer);
       if (scrollRAF) { cancelAnimationFrame(scrollRAF); scrollRAF = null; }
       if (press.drag) {
-        var mk = !cancelled && press.mergeKey, dk = press.el.dataset.key;
+        var mk = press.mergeKey, dk = press.el.dataset.key; // a highlighted folder target still counts if iPhone cancels the touch
         if (press.mergeEl) press.mergeEl.classList.remove("merge-target");
-        clearTimeout(press.mergeTimer);
+        clearTimeout(press.mergeTimer); clearTimeout(press.moveTimer);
         press.el.classList.remove("dragging"); press.el.style.transform = "";
         homeDragging = false; suppressUntil = Date.now() + 450;
         press = null;
@@ -1357,12 +1378,13 @@
   showTab("home");
 
   // Updates: check for a new version whenever the app comes back to the screen, and reload once it's installed
-  // (but never in the middle of a blackjack hand or while typing a note).
+  // (but never in the middle of a blackjack hand, while typing, or while music plays).
   if ("serviceWorker" in navigator) {
     var hadController = !!navigator.serviceWorker.controller, needReload = false, reloaded = false;
     var safeToReload = function () {
       var ae = document.activeElement;
       if (ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT")) return false;
+      if (window.PlayerHubMusic && window.PlayerHubMusic.busy && window.PlayerHubMusic.busy()) return false; // a song is playing or importing
       return !(window.PlayerHubGames && window.PlayerHubGames.busy && window.PlayerHubGames.busy());
     };
     var tryReload = function () { if (needReload && !reloaded && safeToReload()) { reloaded = true; location.reload(); } };

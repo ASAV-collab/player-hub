@@ -1,0 +1,397 @@
+(function () {
+  "use strict";
+  // Music app. Songs are imported from Files and kept on this device only (IndexedDB).
+  // Playlists (names and song order, never the audio) are saved to your account so they sync.
+  var $ = function (id) { return document.getElementById(id); };
+  function H() { return window.PlayerHub; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function toast(t) { if (H() && H().toast) H().toast(t); }
+
+  var PREFS_KEY = "aio-music-prefs";
+  var prefs = (function () { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })();
+  var M = {
+    tab: "songs", openList: null, q: "", songs: [], loaded: false,
+    queue: [], qi: -1, queueName: "", cur: null, playing: false,
+    shuffle: !!prefs.shuffle, repeat: prefs.repeat === "all" || prefs.repeat === "one" ? prefs.repeat : "off",
+    full: false, sheet: null, edit: false, newList: false, rename: false, askDel: false, busy: "", used: 0
+  };
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: M.shuffle, repeat: M.repeat })); } catch (e) {} }
+
+  // ---------- storage on this device ----------
+  var dbp = null;
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error("no-idb")); return; }
+      var r = indexedDB.open("aio-music", 1);
+      r.onupgradeneeded = function () { var d = r.result; if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta", { keyPath: "id" }); if (!d.objectStoreNames.contains("data")) d.createObjectStore("data", { keyPath: "id" }); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+    dbp.catch(function () { dbp = null; });
+    return dbp;
+  }
+  function tx(stores, mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(stores, mode), out;
+        t.oncomplete = function () { res(out); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error || new Error("aborted")); };
+        out = fn(t);
+      });
+    });
+  }
+  function getAll(store) { return tx([store], "readonly", function (t) { var r = t.objectStore(store).getAll(), box = {}; r.onsuccess = function () { box.v = r.result; }; return box; }).then(function (b) { return b.v || []; }); }
+  function getOne(store, id) { return tx([store], "readonly", function (t) { var r = t.objectStore(store).get(id), box = {}; r.onsuccess = function () { box.v = r.result; }; return box; }).then(function (b) { return b.v; }); }
+  function loadSongs() {
+    return getAll("meta").then(function (list) {
+      M.songs = list.sort(function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: "base" }); });
+      M.loaded = true; usage(); render();
+    }).catch(function () { M.loaded = true; M.noStore = true; render(); });
+  }
+  function usage() {
+    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { M.used = e.usage || 0; var el = $("muUsed"); if (el) el.textContent = usedText(); }).catch(function () {});
+  }
+  function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(0.1, n / 1e6).toFixed(n < 1e7 ? 1 : 0) + " MB"; }
+  function usedText() {
+    var total = M.songs.reduce(function (s, x) { return s + (x.size || 0); }, 0);
+    return M.songs.length + " song" + (M.songs.length === 1 ? "" : "s") + " \u00b7 " + mb(total) + " on this device";
+  }
+  function byKey(k) { for (var i = 0; i < M.songs.length; i++) if (M.songs[i].id === k) return M.songs[i]; return null; }
+
+  // ---------- importing from Files ----------
+  var AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|aiff?|caf|mp4)$/i;
+  function parseName(name) {
+    var base = String(name).replace(/\.[^.]+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+    var m = base.match(/^(.+?)\s+-\s+(.+)$/);
+    return m ? { artist: m[1].trim(), title: m[2].trim() } : { artist: "", title: base };
+  }
+  function songKey(file) { return String(file.name).trim().toLowerCase() + "|" + file.size; }
+  function durationOf(file) {
+    return new Promise(function (res) {
+      var url, a, done = false;
+      function fin(v) { if (done) return; done = true; try { URL.revokeObjectURL(url); } catch (e) {} res(v); }
+      try { url = URL.createObjectURL(file); a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = function () { fin(isFinite(a.duration) ? a.duration : 0); }; a.onerror = function () { fin(0); }; a.src = url; } catch (e) { fin(0); }
+      setTimeout(function () { fin(0); }, 3000);
+    });
+  }
+  function importFiles(files) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length) return;
+    var added = 0, dup = 0, bad = 0, full = false, i = 0;
+    function step() {
+      if (i >= files.length || full) {
+        M.busy = "";
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+        loadSongs();
+        var msg = added ? "Added " + added + " song" + (added === 1 ? "" : "s") : "No new songs added";
+        if (dup) msg += " \u00b7 " + dup + " already here";
+        if (bad) msg += " \u00b7 " + bad + " not a music file";
+        if (full) msg = "Your phone ran out of space for songs" + (added ? " (added " + added + ")" : "");
+        toast(msg);
+        return;
+      }
+      var f = files[i++];
+      M.busy = "Importing " + i + " of " + files.length + "\u2026"; var b = $("muBusy"); if (b) b.textContent = M.busy;
+      if (!(/^audio\//.test(f.type) || AUDIO_EXT.test(f.name))) { bad++; step(); return; }
+      var k = songKey(f);
+      if (byKey(k)) { dup++; step(); return; }
+      var nm = parseName(f.name), buf;
+      Promise.all([f.arrayBuffer(), durationOf(f)]).then(function (r) {
+        buf = r[0];
+        var meta = { id: k, title: nm.title.slice(0, 200), artist: nm.artist.slice(0, 120), size: f.size, type: f.type || "audio/mpeg", dur: r[1] || 0, addedAt: Date.now() };
+        return tx(["meta", "data"], "readwrite", function (t) { t.objectStore("data").put({ id: k, buf: buf, type: meta.type }); t.objectStore("meta").put(meta); }).then(function () { M.songs.push(meta); added++; });
+      }).catch(function (e) {
+        if (e && (e.name === "QuotaExceededError" || /quota/i.test(String(e.message)))) full = true; else bad++;
+      }).then(step);
+    }
+    render(); step();
+  }
+  function deleteSong(k) {
+    if (M.cur && M.cur.id === k) stop();
+    M.queue = M.queue.filter(function (x) { return x !== k; });
+    tx(["meta", "data"], "readwrite", function (t) { t.objectStore("meta").delete(k); t.objectStore("data").delete(k); }).then(function () { toast("Song removed from this device"); loadSongs(); }).catch(function () { toast("Couldn't remove that song"); });
+  }
+
+  // ---------- player ----------
+  var audio = new Audio(); audio.preload = "auto";
+  var curUrl = null, unlocked = false, loadSeq = 0;
+  var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  function unlock() { if (unlocked) return; unlocked = true; try { audio.src = SILENT; var p = audio.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function order(list, startK) {
+    if (!M.shuffle) return list.slice();
+    var rest = list.filter(function (k) { return k !== startK; });
+    for (var i = rest.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = rest[i]; rest[i] = rest[j]; rest[j] = t; }
+    return startK ? [startK].concat(rest) : rest;
+  }
+  function playList(keys, startK, name) {
+    keys = keys.filter(function (k) { return byKey(k); });
+    if (!keys.length) { toast("None of these songs are on this device yet"); return; }
+    unlock();
+    M.base = keys.slice(); M.queueName = name || "";
+    M.queue = order(keys, startK || (M.shuffle ? null : keys[0]));
+    var at = M.shuffle ? 0 : Math.max(0, M.queue.indexOf(startK));
+    loadAt(at, true);
+  }
+  function loadAt(i, autoplay) {
+    var k = M.queue[i], s = byKey(k); if (!s) return;
+    M.qi = i; M.cur = s; var my = ++loadSeq;
+    getOne("data", k).then(function (d) {
+      if (my !== loadSeq) return;
+      if (!d) { toast("That song is missing on this device"); return; }
+      if (curUrl) { try { URL.revokeObjectURL(curUrl); } catch (e) {} }
+      curUrl = URL.createObjectURL(new Blob([d.buf], { type: d.type || s.type || "audio/mpeg" }));
+      audio.src = curUrl;
+      if (autoplay) { var p = audio.play(); if (p && p.catch) p.catch(function () { M.playing = false; paintNow(); }); }
+      setSession(); render();
+    }).catch(function () { toast("Couldn't play that song"); });
+    render();
+  }
+  function stop() { loadSeq++; try { audio.pause(); } catch (e) {} M.cur = null; M.qi = -1; M.playing = false; M.full = false; if (curUrl) { try { URL.revokeObjectURL(curUrl); } catch (e) {} curUrl = null; } audio.removeAttribute("src"); render(); }
+  function toggle() { if (!M.cur) return; if (audio.paused) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); } else audio.pause(); }
+  function next(auto) {
+    if (!M.queue.length) return;
+    if (auto && M.repeat === "one") { audio.currentTime = 0; audio.play().catch(function () {}); return; }
+    var i = M.qi + 1;
+    if (i >= M.queue.length) {
+      if (M.repeat === "off" && auto) { audio.pause(); audio.currentTime = 0; M.playing = false; paintNow(); return; }
+      if (M.shuffle) M.queue = order(M.base || M.queue, null);
+      i = 0;
+    }
+    loadAt(i, true);
+  }
+  function prev() {
+    if (!M.queue.length) return;
+    if (audio.currentTime > 3 || M.qi <= 0 && M.repeat !== "all") { audio.currentTime = 0; return; }
+    loadAt(M.qi - 1 < 0 ? M.queue.length - 1 : M.qi - 1, true);
+  }
+  function setShuffle(on) {
+    M.shuffle = on; savePrefs();
+    if (M.cur && M.base) { M.queue = on ? order(M.base, M.cur.id) : M.base.slice(); M.qi = Math.max(0, M.queue.indexOf(M.cur.id)); }
+    render();
+  }
+  function cycleRepeat() { M.repeat = M.repeat === "off" ? "all" : M.repeat === "all" ? "one" : "off"; savePrefs(); render(); }
+  function setSession() {
+    if (!("mediaSession" in navigator) || !M.cur) return;
+    try {
+      if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: M.cur.title, artist: M.cur.artist || "", album: M.queueName || "All in One" });
+      var ms = navigator.mediaSession;
+      ms.setActionHandler("play", function () { audio.play().catch(function () {}); });
+      ms.setActionHandler("pause", function () { audio.pause(); });
+      ms.setActionHandler("previoustrack", prev);
+      ms.setActionHandler("nexttrack", function () { next(false); });
+      try { ms.setActionHandler("seekto", function (d) { if (d && d.seekTime != null) audio.currentTime = d.seekTime; }); } catch (e) {}
+    } catch (e) {}
+  }
+  audio.addEventListener("play", function () { if (audio.src === SILENT) return; M.playing = true; paintNow(); });
+  audio.addEventListener("pause", function () { M.playing = false; paintNow(); });
+  audio.addEventListener("ended", function () { if (audio.src === SILENT || !M.cur) return; next(true); });
+  audio.addEventListener("timeupdate", paintTime);
+  audio.addEventListener("loadedmetadata", paintTime);
+
+  // ---------- drawing ----------
+  function t(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); }
+  function songRow(s, attrs, extra) {
+    var on = M.cur && M.cur.id === s.id;
+    return '<div class="mu-row' + (on ? " on" : "") + '"><button type="button" class="mu-main" ' + attrs + '><span class="mu-art">' + (on && M.playing ? "&#9654;" : "&#9835;") + '</span><span class="mu-txt"><b>' + esc(s.title) + "</b><small>" + esc([s.artist, s.dur ? t(s.dur) : ""].filter(Boolean).join(" \u00b7 ")) + "</small></span></button>" + (extra || "") + "</div>";
+  }
+  function songsHTML() {
+    var h = '<div class="mu-actions"><label class="btn primary mu-import">&#11015; Import from Files<input id="muFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" multiple hidden></label></div>';
+    h += '<div class="mu-used" id="muUsed">' + esc(usedText()) + "</div>";
+    if (M.busy) h += '<div class="mu-busy" id="muBusy">' + esc(M.busy) + "</div>";
+    if (M.noStore) return h + '<div class="empty">This browser can\'t save songs on the device.</div>';
+    if (!M.songs.length) return h + '<div class="empty">No songs yet.<br>Tap <b>Import from Files</b> and pick songs saved in your Files app. They stay on this device.</div>';
+    h += '<input id="muSearch" class="memo-search" type="search" autocomplete="off" placeholder="&#128269; Search songs" value="' + esc(M.q) + '">';
+    var list = shownSongs();
+    if (!list.length) return h + '<div class="empty">No songs match "' + esc(M.q) + '".</div>';
+    h += '<div class="mu-list">' + list.map(function (s) { return songRow(s, 'data-u="play" data-k="' + esc(s.id) + '"', '<button type="button" class="mu-more" data-u="more" data-k="' + esc(s.id) + '" aria-label="More">&#8943;</button>'); }).join("") + "</div>";
+    return h;
+  }
+  function shownSongs() {
+    var q = M.q.trim().toLowerCase();
+    return q ? M.songs.filter(function (s) { return (s.title + " " + s.artist).toLowerCase().indexOf(q) >= 0; }) : M.songs;
+  }
+  function listsHTML() {
+    var lists = H().playlists();
+    var h = M.newList
+      ? '<form class="mu-form" data-form="new"><input id="muListName" maxlength="60" placeholder="Playlist name" autocomplete="off"><button class="btn primary sm" type="submit">Create</button><button class="btn sm" type="button" data-u="cancelnew">Cancel</button></form>'
+      : '<div class="mu-actions"><button type="button" class="btn primary" data-u="newlist">&#65291; New Playlist</button></div>';
+    h += '<div class="mu-used">Playlists sync to your account. Songs stay on each device.</div>';
+    if (!lists.length) return h + '<div class="empty">No playlists yet.</div>';
+    return h + '<div class="mu-list">' + lists.map(function (p) {
+      var have = p.songs.filter(function (x) { return byKey(x.k); }).length;
+      return '<div class="mu-row"><button type="button" class="mu-main" data-u="openlist" data-id="' + esc(p.id) + '"><span class="mu-art mu-pl">&#9776;</span><span class="mu-txt"><b>' + esc(p.name) + "</b><small>" + p.songs.length + " song" + (p.songs.length === 1 ? "" : "s") + (have < p.songs.length ? " \u00b7 " + (p.songs.length - have) + " not on this device" : "") + '</small></span></button><span class="mu-chev">&#8250;</span></div>';
+    }).join("") + "</div>";
+  }
+  function playlistHTML(p) {
+    var h = '<div class="mu-plhead"><button type="button" class="linkbtn mu-link" data-u="closelist">&#8249; Playlists</button><button type="button" class="linkbtn mu-link" data-u="edit">' + (M.edit ? "Done" : "Edit") + "</button></div>";
+    h += M.rename
+      ? '<form class="mu-form" data-form="rename"><input id="muListName" maxlength="60" value="' + esc(p.name) + '" autocomplete="off"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-u="cancelrename">Cancel</button></form>'
+      : '<h2 class="mu-pltitle">' + esc(p.name) + "</h2>";
+    h += '<div class="mu-plbtns"><button type="button" class="btn sm" data-u="plplay">&#9654; Play</button><button type="button" class="btn sm" data-u="plshuffle">&#8644; Shuffle</button><button type="button" class="btn sm" data-u="addsongs">&#65291; Add Songs</button></div>';
+    if (M.edit) h += '<div class="mu-plbtns"><button type="button" class="btn sm" data-u="rename">Rename</button><button type="button" class="btn sm danger" data-u="dellist">Delete Playlist</button></div>' +
+      (M.askDel ? '<div class="confirm memo-ask"><span>Delete "' + esc(p.name) + '"?</span><button type="button" data-u="delno">Keep</button><button type="button" class="yes" data-u="delyes">Delete</button></div>' : "");
+    if (!p.songs.length) return h + '<div class="empty">This playlist is empty.<br>Tap <b>Add Songs</b>.</div>';
+    return h + '<div class="mu-list">' + p.songs.map(function (x, i) {
+      var s = byKey(x.k);
+      var tools = M.edit ? '<span class="mu-tools"><button type="button" data-u="up" data-i="' + i + '" aria-label="Move up"' + (i ? "" : " disabled") + '>&#8593;</button><button type="button" data-u="down" data-i="' + i + '" aria-label="Move down"' + (i < p.songs.length - 1 ? "" : " disabled") + '>&#8595;</button><button type="button" data-u="rm" data-i="' + i + '" aria-label="Remove">&#10005;</button></span>' : "";
+      if (s) return songRow(s, 'data-u="plsong" data-k="' + esc(s.id) + '"', tools);
+      return '<div class="mu-row off"><span class="mu-main"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(x.t || "Song") + "</b><small>Not on this device. Import it here to play.</small></span></span>" + tools + "</div>";
+    }).join("") + "</div>";
+  }
+  function sheetHTML() {
+    if (!M.sheet) return "";
+    if (M.sheet.type === "song") {
+      var s = byKey(M.sheet.k); if (!s) return "";
+      var lists = H().playlists();
+      return '<div class="mu-scrim" data-u="closesheet"></div><div class="mu-sheet"><b class="mu-sh-title">' + esc(s.title) + '</b><div class="mu-sh-lbl">Add to Playlist</div>' +
+        (lists.length ? lists.map(function (p) { return '<button type="button" class="mu-sh-btn" data-u="addto" data-id="' + esc(p.id) + '">' + esc(p.name) + "</button>"; }).join("") : '<div class="mu-used">No playlists yet. Make one in Playlists.</div>') +
+        (M.sheet.ask ? '<div class="confirm memo-ask"><span>Remove from this device?</span><button type="button" data-u="songdelno">Keep</button><button type="button" class="yes" data-u="songdelyes">Remove</button></div>'
+          : '<button type="button" class="mu-sh-btn danger" data-u="songdel">Remove from this device</button>') +
+        '<button type="button" class="mu-sh-btn" data-u="closesheet">Cancel</button></div>';
+    }
+    if (M.sheet.type === "add") {
+      var p = H().playlists().filter(function (x) { return x.id === M.openList; })[0]; if (!p) return "";
+      var inList = {}; p.songs.forEach(function (x) { inList[x.k] = 1; });
+      var cands = M.songs.filter(function (s) { return !inList[s.id]; });
+      return '<div class="mu-scrim" data-u="closesheet"></div><div class="mu-sheet"><b class="mu-sh-title">Add to ' + esc(p.name) + "</b>" +
+        (cands.length ? '<div class="mu-picks">' + cands.map(function (s) { return '<label class="mu-pick"><input type="checkbox" value="' + esc(s.id) + '"> <span>' + esc(s.title) + (s.artist ? " <small>" + esc(s.artist) + "</small>" : "") + "</span></label>"; }).join("") + '</div><button type="button" class="btn primary" data-u="addpicked">Add</button>'
+          : '<div class="mu-used">' + (M.songs.length ? "Every song on this device is already in this playlist." : "Import songs first, then add them here.") + "</div>") +
+        '<button type="button" class="mu-sh-btn" data-u="closesheet">Cancel</button></div>';
+    }
+    return "";
+  }
+  function miniHTML() {
+    if (!M.cur) return "";
+    return '<div class="mu-mini"><button type="button" class="mu-mini-main" data-u="openfull"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(M.cur.title) + "</b><small>" + esc(M.cur.artist || M.queueName || "") + '</small></span></button>' +
+      '<button type="button" class="mu-btn" data-u="toggle" id="muMiniPlay" aria-label="Play or pause">' + (M.playing ? "&#10074;&#10074;" : "&#9654;") + '</button><button type="button" class="mu-btn" data-u="next" aria-label="Next">&#9197;</button>' +
+      '<div class="mu-mini-bar"><i id="muMiniFill"></i></div></div>';
+  }
+  function fullHTML() {
+    if (!M.full || !M.cur) return "";
+    var d = audio.duration && isFinite(audio.duration) ? audio.duration : (M.cur.dur || 0);
+    return '<div class="mu-full"><button type="button" class="mu-down" data-u="closefull" aria-label="Close player">&#8964;</button>' +
+      '<div class="mu-bigart">&#9835;</div><div class="mu-fulltitle"><b>' + esc(M.cur.title) + "</b><small>" + esc(M.cur.artist || M.queueName || "") + "</small></div>" +
+      '<input id="muSeek" class="mu-seek" type="range" min="0" max="' + Math.max(1, Math.floor(d)) + '" step="1" value="' + Math.floor(audio.currentTime || 0) + '" aria-label="Seek">' +
+      '<div class="mu-times"><span id="muCurT">' + t(audio.currentTime) + '</span><span id="muDurT">-' + t(d - (audio.currentTime || 0)) + "</span></div>" +
+      '<div class="mu-ctrls"><button type="button" class="mu-btn sm' + (M.shuffle ? " on" : "") + '" data-u="shuffle" aria-label="Shuffle">&#8644;</button>' +
+      '<button type="button" class="mu-btn big" data-u="prev" aria-label="Previous">&#9198;</button>' +
+      '<button type="button" class="mu-btn huge" data-u="toggle" id="muBigPlay" aria-label="Play or pause">' + (M.playing ? "&#10074;&#10074;" : "&#9654;") + "</button>" +
+      '<button type="button" class="mu-btn big" data-u="next" aria-label="Next">&#9197;</button>' +
+      '<button type="button" class="mu-btn sm' + (M.repeat !== "off" ? " on" : "") + '" data-u="repeat" aria-label="Repeat">' + (M.repeat === "one" ? "&#128258;" : "&#128257;") + "</button></div>" +
+      '<div class="mu-used">' + esc(M.repeat === "one" ? "Repeating this song" : M.repeat === "all" ? "Repeating all" : "") + (M.shuffle ? (M.repeat !== "off" ? " \u00b7 " : "") + "Shuffle on" : "") + "</div></div>";
+  }
+  function render() {
+    var root = $("musicRoot"); if (!root || !H()) return;
+    var focus = document.activeElement && document.activeElement.id, pos = focus === "muSearch" ? document.activeElement.selectionStart : 0;
+    var body;
+    if (M.tab === "lists" && M.openList) {
+      var p = H().playlists().filter(function (x) { return x.id === M.openList; })[0];
+      if (!p) { M.openList = null; M.edit = false; body = listsHTML(); } else body = playlistHTML(p);
+    } else body = M.tab === "lists" ? listsHTML() : songsHTML();
+    root.innerHTML = '<div class="seg mu-seg"><button type="button" class="seg-btn' + (M.tab === "songs" ? " on" : "") + '" data-u="tab" data-t="songs">Songs</button><button type="button" class="seg-btn' + (M.tab === "lists" ? " on" : "") + '" data-u="tab" data-t="lists">Playlists</button></div>' +
+      body + miniHTML() + sheetHTML() + fullHTML();
+    root.classList.toggle("has-mini", !!M.cur);
+    if (focus === "muSearch") { var s = $("muSearch"); if (s) { s.focus(); try { s.setSelectionRange(pos, pos); } catch (e) {} } }
+    var n = $("muListName"); if (n && (M.newList || M.rename)) n.focus();
+    paintTime();
+  }
+  function paintNow() {
+    var a = $("muMiniPlay"), b = $("muBigPlay"), g = M.playing ? "\u275a\u275a" : "\u25b6";
+    if (a) a.textContent = g; if (b) b.textContent = g;
+    var on = document.querySelector("#musicRoot .mu-row.on .mu-art"); if (on) on.textContent = M.playing ? "\u25b6" : "\u266b";
+  }
+  function paintTime() {
+    var d = audio.duration && isFinite(audio.duration) ? audio.duration : (M.cur ? M.cur.dur || 0 : 0), c = audio.currentTime || 0;
+    var f = $("muMiniFill"); if (f) f.style.width = (d ? Math.min(100, c / d * 100) : 0) + "%";
+    var s = $("muSeek"); if (s && !M.seeking) { s.max = Math.max(1, Math.floor(d)); s.value = Math.floor(c); }
+    var ct = $("muCurT"), dt = $("muDurT"); if (ct) ct.textContent = t(c); if (dt) dt.textContent = "-" + t(d - c);
+  }
+
+  // ---------- taps ----------
+  function curList() { return H().playlists().filter(function (x) { return x.id === M.openList; })[0]; }
+  function onClick(e) {
+    var b = e.target.closest("[data-u]"); if (!b) return;
+    var u = b.dataset.u, p;
+    if (u === "tab") { M.tab = b.dataset.t; M.openList = null; M.edit = false; M.newList = false; M.rename = false; M.askDel = false; render(); return; }
+    if (u === "play") { unlock(); playList(shownSongs().map(function (s) { return s.id; }), b.dataset.k, "Songs"); return; }
+    if (u === "more") { M.sheet = { type: "song", k: b.dataset.k }; render(); return; }
+    if (u === "closesheet") { M.sheet = null; render(); return; }
+    if (u === "addto") {
+      p = H().playlists().filter(function (x) { return x.id === b.dataset.id; })[0]; var s = byKey(M.sheet.k);
+      if (p && s) { if (p.songs.some(function (x) { return x.k === s.id; })) toast("Already in " + p.name); else { p.songs.push({ k: s.id, t: s.title }); H().setPlaylist(p.id, { songs: p.songs }); toast("Added to " + p.name); } }
+      M.sheet = null; render(); return;
+    }
+    if (u === "songdel") { M.sheet.ask = true; render(); return; }
+    if (u === "songdelno") { M.sheet.ask = false; render(); return; }
+    if (u === "songdelyes") { var k = M.sheet.k; M.sheet = null; deleteSong(k); return; }
+    if (u === "newlist") { M.newList = true; render(); return; }
+    if (u === "cancelnew") { M.newList = false; render(); return; }
+    if (u === "openlist") { M.openList = b.dataset.id; M.edit = false; M.askDel = false; M.rename = false; render(); window.scrollTo(0, 0); return; }
+    if (u === "closelist") { M.openList = null; M.edit = false; M.askDel = false; M.rename = false; render(); return; }
+    if (u === "edit") { M.edit = !M.edit; M.askDel = false; M.rename = false; render(); return; }
+    if (u === "rename") { M.rename = true; render(); return; }
+    if (u === "cancelrename") { M.rename = false; render(); return; }
+    if (u === "dellist") { M.askDel = true; render(); return; }
+    if (u === "delno") { M.askDel = false; render(); return; }
+    if (u === "delyes") { p = curList(); if (p) { H().deletePlaylist(p.id); toast("Playlist deleted"); } M.openList = null; M.edit = false; M.askDel = false; render(); return; }
+    if (u === "plplay" || u === "plshuffle" || u === "plsong") {
+      p = curList(); if (!p) return; unlock();
+      if (u === "plshuffle") { M.shuffle = true; savePrefs(); }
+      if (u === "plplay" && M.shuffle) { M.shuffle = false; savePrefs(); }
+      playList(p.songs.map(function (x) { return x.k; }), u === "plsong" ? b.dataset.k : null, p.name); return;
+    }
+    if (u === "addsongs") { M.sheet = { type: "add" }; render(); return; }
+    if (u === "addpicked") {
+      p = curList(); if (!p) return;
+      var picked = Array.prototype.map.call(document.querySelectorAll(".mu-pick input:checked"), function (x) { return x.value; });
+      picked.forEach(function (k) { var s = byKey(k); if (s) p.songs.push({ k: s.id, t: s.title }); });
+      if (picked.length) { H().setPlaylist(p.id, { songs: p.songs }); toast("Added " + picked.length + " song" + (picked.length === 1 ? "" : "s")); }
+      M.sheet = null; render(); return;
+    }
+    if (u === "up" || u === "down" || u === "rm") {
+      p = curList(); if (!p) return; var i = +b.dataset.i, j = u === "up" ? i - 1 : i + 1;
+      if (u === "rm") p.songs.splice(i, 1);
+      else if (j >= 0 && j < p.songs.length) { var tmp = p.songs[i]; p.songs[i] = p.songs[j]; p.songs[j] = tmp; }
+      H().setPlaylist(p.id, { songs: p.songs }); render(); return;
+    }
+    if (u === "toggle") { toggle(); return; }
+    if (u === "next") { next(false); return; }
+    if (u === "prev") { prev(); return; }
+    if (u === "shuffle") { setShuffle(!M.shuffle); return; }
+    if (u === "repeat") { cycleRepeat(); return; }
+    if (u === "openfull") { M.full = true; render(); return; }
+    if (u === "closefull") { M.full = false; render(); return; }
+  }
+  function init() {
+    var root = $("musicRoot"); if (!root) return;
+    root.addEventListener("click", onClick);
+    root.addEventListener("change", function (e) { if (e.target.id === "muFile") { var f = e.target.files; importFiles(f); e.target.value = ""; } });
+    root.addEventListener("input", function (e) {
+      if (e.target.id === "muSearch") { M.q = e.target.value; render(); }
+      if (e.target.id === "muSeek") { M.seeking = true; var c = $("muCurT"); if (c) c.textContent = t(+e.target.value); }
+    });
+    root.addEventListener("change", function (e) { if (e.target.id === "muSeek") { audio.currentTime = +e.target.value; M.seeking = false; } });
+    root.addEventListener("submit", function (e) {
+      var f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault();
+      var name = ($("muListName").value || "").trim(); if (!name) { toast("Give the playlist a name"); return; }
+      if (f.dataset.form === "new") { var id = H().newPlaylist(name); M.newList = false; M.openList = id; M.edit = false; toast("Playlist created"); }
+      else { H().setPlaylist(M.openList, { name: name }); M.rename = false; }
+      render();
+    });
+    loadSongs();
+  }
+  window.PlayerHubMusic = {
+    show: function () { if (!M.loaded) loadSongs(); else render(); },
+    refresh: function () {
+      var v = $("view-music"); if (!v || v.hidden) return;
+      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek")) return;
+      if (M.sheet && M.sheet.type === "add") return;
+      render();
+    },
+    busy: function () { return !!M.busy || (!!M.cur && !audio.paused); },
+    _m: M, _audio: audio, _import: importFiles, _ready: function () { return db(); }
+  };
+  if ($("musicRoot")) init(); else document.addEventListener("DOMContentLoaded", init);
+})();
