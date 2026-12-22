@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
+    return { v: 1, theme: "dark", profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -33,7 +33,7 @@
     if (d.theme === "light" || d.theme === "dark") s.theme = d.theme;
     if (d.profile && typeof d.profile === "object") { s.profile.name = String(d.profile.name || ""); s.profile.subtitle = String(d.profile.subtitle || ""); }
     if (d.profile && typeof d.profile.updatedAt === "number") s.profile.updatedAt = d.profile.updatedAt;
-    ["banks", "goals", "tasks", "folders", "links", "places"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
+    ["banks", "goals", "tasks", "folders", "links", "places", "memos"].forEach(function (k) { if (Array.isArray(d[k])) s[k] = d[k]; });
     if (d.homeOrder && typeof d.homeOrder === "object" && Array.isArray(d.homeOrder.order)) {
       var hf = {};
       if (d.homeOrder.folders && typeof d.homeOrder.folders === "object") Object.keys(d.homeOrder.folders).slice(0, 60).forEach(function (fid) { var f = d.homeOrder.folders[fid]; if (f && Array.isArray(f.items)) hf[fid] = { name: String(f.name || "Folder").slice(0, 20), items: f.items.map(String).slice(0, 100) }; });
@@ -81,6 +81,7 @@
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
     (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
+    (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text]); });
     (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
     (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
@@ -89,7 +90,7 @@
   }
   function eachRecord(st, fn) {
     fn(st.profile, "profile");
-    ["banks", "goals", "tasks", "folders", "links", "places"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
+    ["banks", "goals", "tasks", "folders", "links", "places", "memos"].forEach(function (c) { (st[c] || []).forEach(function (x) { fn(x, c.slice(0, -1) + ":" + x.id); }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n) { fn(n, "note:" + n.id); }); });
   }
   // stamp updatedAt on new/changed records and remember deletions, by diffing against the last saved snapshot
@@ -163,12 +164,14 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "notes", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
 
     document.body.classList.toggle("at-home", tab === "home");
     if (tab !== "home") homeEditOff();
-    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", notes: "Notes", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
+    if (tab === "notes" && window.PlayerHubNotes) window.PlayerHubNotes.show();
+    if (tab !== "notes" && window.PlayerHubNotes) window.PlayerHubNotes.leave();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
     if (tab === "home") renderHome();
@@ -898,6 +901,7 @@
       if (next && typeof next === "object" && !Array.isArray(next.folders)) next.folders = [];
       if (next && typeof next === "object" && !Array.isArray(next.links)) next.links = [];
       if (next && typeof next === "object" && !Array.isArray(next.places)) next.places = [];
+      if (next && typeof next === "object" && !Array.isArray(next.memos)) next.memos = [];
       state = normalize(next);
       state.theme = theme; state.sound = sound;
       state.doneAt = next && next.doneAt && typeof next.doneAt === "object" ? next.doneAt : {};
@@ -929,6 +933,7 @@
       renderAll();
       if (window.PlayerHubGames) { try { window.PlayerHubGames.refresh(); } catch (e) {} }
       if (window.PlayerHubWeather && window.PlayerHubWeather.refresh) { try { window.PlayerHubWeather.refresh(); } catch (e) {} }
+      if (window.PlayerHubNotes && window.PlayerHubNotes.refresh) { try { window.PlayerHubNotes.refresh(); } catch (e) {} }
     },
     toast: toast,
     esc: esc,
@@ -941,6 +946,11 @@
     // for task reminders
     todayTasks: function () { var t = todayKey(); return state.tasks.map(function (x) { return { id: x.id, title: x.title, remindAt: x.remindAt || "", done: isDone(x.id, t) }; }); },
     todayKey: todayKey,
+    // Notes app (your own account only)
+    memos: function () { return (state.memos || []).slice(); },
+    newMemo: function () { var n = { id: uid(), text: "", createdAt: Date.now() }; state.memos.push(n); return n.id; },
+    setMemo: function (id, text) { var n = state.memos.filter(function (x) { return x.id === id; })[0]; if (!n || n.text === text) return; n.text = String(text).slice(0, 20000); save(); },
+    deleteMemo: function (id) { state.memos = state.memos.filter(function (x) { return x.id !== id; }); save(); },
     places: function () { return (state.places || []).slice(); },
     addPlace: function (p) {
       var key = function (x) { return Number(x.lat).toFixed(2) + "," + Number(x.lon).toFixed(2); };

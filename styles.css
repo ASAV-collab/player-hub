@@ -563,3 +563,27 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 #view-cal .day{margin-top:6px;padding:0 4px}
 #view-cal .dayhead h2{font-size:clamp(17px,4.8vw,21px)}
 @media (min-width:560px){ #view-cal .cell{aspect-ratio:auto;min-height:72px} }
+
+/* ---------- Notes app ---------- */
+.ic-notes{background:linear-gradient(180deg,#FFFFFF 0 30%,#FDE68A 30% 33%,#FFFFFF 33%);flex-direction:column;justify-content:flex-start;padding-top:42%;overflow:hidden}
+.ic-notes::before{content:"";position:absolute;left:0;right:0;top:0;height:30%;background:linear-gradient(180deg,#FCD34D,#F59E0B)}
+.notes-ic{display:flex;flex-direction:column;gap:5px;width:62%}
+.notes-ic i{display:block;height:2px;border-radius:1px;background:#D1D5DB}
+.ic-notes{position:relative}
+#notesRoot{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.memo-top{position:sticky;top:0;z-index:2;background:var(--bg);padding:2px 0 4px}
+.memo-search{width:100%;height:42px;border-radius:12px;border:1px solid var(--line2);background:var(--input);color:var(--text);font-size:16px;padding:0 12px;outline:none}
+.memo-list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.memo-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);min-height:60px}
+.memo-row:last-child{border-bottom:0}
+.memo-row b{font-size:16px;font-weight:700;color:var(--text);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memo-row span{font-size:13.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.memo-row em{font-style:normal;color:var(--muted2);margin-right:4px}
+.memo-row:active{background:var(--panel2)}
+.memo-foot{display:flex;align-items:center;justify-content:center;position:relative;min-height:44px;font-size:12px;color:var(--muted)}
+.memo-new{position:absolute;right:0;width:44px;height:44px;border-radius:12px;font-size:24px;color:#F59E0B;display:flex;align-items:center;justify-content:center}
+.memo-edbar{display:flex;align-items:center;gap:8px}
+.memo-edbar .linkbtn{color:#F59E0B;font-size:16px}
+.memo-when{margin-right:auto;font-size:12px;color:var(--muted)}
+.memo-ask{border-radius:12px}
+.memo-text{width:100%;min-height:60vh;border:0;outline:none;resize:none;background:transparent;color:var(--text);font:inherit;font-size:17px;line-height:1.5;padding:4px 2px}
