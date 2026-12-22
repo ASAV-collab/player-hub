@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  // Task reminders: phone/computer notifications for today's tasks. They work while Player Hub is open or running
+  // Task reminders: phone/computer notifications for today's tasks. They work while All in One is open or running
   // in the background. (Reminders while the app is fully closed would need a server to send them.)
   var $ = function (id) { return document.getElementById(id); };
   var KEY = "player_hub_notify";
@@ -15,7 +15,7 @@
   function fmt12(s) { var p = String(s).split(":"), h = +p[0]; return (h % 12 || 12) + ":" + (p[1] || "00") + (h < 12 ? " AM" : " PM"); }
 
   function show(title, body, tag) {
-    var opts = { body: body, tag: tag, icon: "icon-192.png", badge: "icon-192.png" };
+    var opts = { body: body, tag: tag, icon: "icon-192.png?v=2", badge: "icon-192.png?v=2" };
     if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
       return navigator.serviceWorker.getRegistration().then(function (reg) {
         if (reg && reg.showNotification) return reg.showNotification(title, opts);
@@ -41,13 +41,13 @@
     var sk = today + ":summary";
     if (N.summary && now >= N.summary && !N.sent[sk]) {
       N.sent[sk] = 1; changed = true;
-      if (left.length) show("Player Hub \u2014 today's tasks", left.length + " task" + (left.length === 1 ? "" : "s") + " left today: " + left.slice(0, 4).map(function (t) { return t.title; }).join(", ") + (left.length > 4 ? "\u2026" : ""), "summary");
+      if (left.length) show("All in One \u2014 today's tasks", left.length + " task" + (left.length === 1 ? "" : "s") + " left today: " + left.slice(0, 4).map(function (t) { return t.title; }).join(", ") + (left.length > 4 ? "\u2026" : ""), "summary");
     }
     if (changed) save();
   }
   function turnOn() {
     if (!supported()) {
-      H().toast(isIOS() && !installed() ? "On iPhone, add Player Hub to your Home Screen first" : "This browser can't show notifications");
+      H().toast(isIOS() && !installed() ? "On iPhone, add All in One to your Home Screen first" : "This browser can't show notifications");
       return Promise.resolve(false);
     }
     return Notification.requestPermission().then(function (p) {
@@ -58,21 +58,21 @@
         H().todayTasks().forEach(function (t) { if (t.remindAt && now >= t.remindAt) N.sent[today + ":task:" + t.id] = 1; });
         if (N.summary && now >= N.summary) N.sent[today + ":summary"] = 1;
         save();
-        show("Task reminders are on", "You'll get today's task reminders from Player Hub.", "on");
+        show("Task reminders are on", "You'll get today's task reminders from All in One.", "on");
         return true;
       }
-      H().toast(p === "denied" ? "Notifications are blocked. Allow them for Player Hub in your settings." : "Notifications weren't turned on");
+      H().toast(p === "denied" ? "Notifications are blocked. Allow them for All in One in your settings." : "Notifications weren't turned on");
       return false;
     });
   }
   function openSettings() {
     var perm = supported() ? Notification.permission : "unsupported";
     var iosNote = isIOS() && !installed()
-      ? '<p class="autherr">On iPhone: tap the Share button in Safari, choose <b>Add to Home Screen</b>, then open Player Hub from your Home Screen and turn this on there.</p>' : "";
+      ? '<p class="autherr">On iPhone: tap the Share button in Safari, choose <b>Add to Home Screen</b>, then open All in One from your Home Screen and turn this on there.</p>' : "";
     var html = '<p class="modalsub">Get a reminder for each task at its reminder time, plus a daily summary of what\'s left. Set a task\'s time by editing the task.</p>' + iosNote +
       '<div class="setrow"><button class="btn ' + (N.on && perm === "granted" ? "green" : "primary") + '" id="nToggle" type="button">' + (N.on && perm === "granted" ? "&#128276; Reminders are On \u2014 tap to turn off" : "&#128277; Turn On Reminders") + "</button></div>" +
       '<label class="fld" style="margin-top:12px"><span>Daily summary time</span><input id="nSummary" type="time" value="' + N.summary + '"></label>' +
-      '<p class="modalsub">Reminders show while Player Hub is open or running in the background. If the app is fully closed, they wait until you open it.</p>' +
+      '<p class="modalsub">Reminders show while All in One is open or running in the background. If the app is fully closed, they wait until you open it.</p>' +
       '<div class="m-actions"><button class="btn" id="nTest" type="button">Send a Test</button><button class="btn primary" id="nDone" type="button">Done</button></div>';
     $("modalTitle").textContent = "Task Reminders"; $("modalBody").innerHTML = html; $("modal").hidden = false; $("scrim").hidden = false;
     var m = $("modalBody");
@@ -84,7 +84,7 @@
     m.querySelector("#nSummary").onchange = function (e) { N.summary = /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : ""; save(); };
     m.querySelector("#nTest").onclick = function () {
       if (!supported() || Notification.permission !== "granted") { H().toast("Turn on reminders first"); return; }
-      show("\u23F0 Test reminder", "This is what a Player Hub task reminder looks like.", "test");
+      show("\u23F0 Test reminder", "This is what a All in One task reminder looks like.", "test");
     };
     m.querySelector("#nDone").onclick = close;
   }

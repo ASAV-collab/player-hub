@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Player Hub</title>
+<title>All in One</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Player card, multi-bank money, daily tasks with timer, calendar notes, games and friends.">
 <meta name="theme-color" content="#0B0F17">
@@ -11,17 +11,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Player Hub">
+<meta name="apple-mobile-web-app-title" content="All in One">
 <meta name="format-detection" content="telephone=no, date=no">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="favicon.png?v=2">
+<link rel="manifest" href="manifest.json?v=2">
 <link rel="stylesheet" href="styles.css?v=22">
 <script>try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}");if(s&&s.theme==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}</script>
 </head>
 <body>
 <header class="topbar">
-  <button class="brand" id="brandHome" type="button" aria-label="Home"><img src="icon-192.png" alt="" width="30" height="30"><span>Player Hub</span></button>
+  <button class="brand" id="brandHome" type="button" aria-label="Home"><img src="icon-192.png?v=2" alt="" width="30" height="30"><span>All in One</span></button>
   <button class="backhome" id="backHome" type="button" hidden><span aria-hidden="true">&#8249;</span> Home</button>
   <h1 class="apptitle" id="appTitle" hidden></h1>
   <div class="topbtns">
@@ -55,7 +55,7 @@
   <section class="view" id="view-card" aria-label="Card and Money" hidden>
     <div class="pcard">
       <div class="pcard-top">
-        <img class="avatar" src="icon-192.png" alt="" width="60" height="60">
+        <img class="avatar" src="icon-192.png?v=2" alt="" width="60" height="60">
         <div class="who">
           <div class="tags"><span class="pill gold">PLAYER CARD</span><button class="chip" id="editProfile" type="button">Edit</button></div>
           <h1 class="pname" id="pName">Your Name</h1>
@@ -269,7 +269,7 @@
     <h2 id="authTitle">Sign In</h2>
     <button class="iconbtn small" id="authClose" type="button" aria-label="Close">&#215;</button>
   </div>
-  <p class="modalsub" id="authSub">Sign in to sync your Player Hub between your laptop and phone.</p>
+  <p class="modalsub" id="authSub">Sign in to sync All in One between your laptop and phone.</p>
   <form id="authForm" novalidate>
     <label class="fld"><span>Email</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
     <label class="fld"><span>Password</span><input id="authPassword" type="password" autocomplete="current-password" required></label>
@@ -285,7 +285,7 @@
   </div>
   <p class="modalsub">Signed in as</p>
   <p class="acctemail" id="acctEmail"></p>
-  <p class="modalsub">Your Player Hub syncs automatically between your laptop and phone.</p>
+  <p class="modalsub">All in One syncs automatically between your laptop and phone.</p>
   <button class="btn wide" id="signOutBtn" type="button">Sign Out</button>
 </div>
 
@@ -293,12 +293,12 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
 <script src="app.js?v=21"></script>
-<script src="sync.js?v=9"></script>
-<script src="games.js?v=5"></script>
+<script src="sync.js?v=10"></script>
+<script src="games.js?v=6"></script>
 <script src="friends.js?v=9"></script>
 <script src="pushups.js?v=1"></script>
-<script src="weather.js?v=4"></script>
-<script src="notify.js?v=1"></script>
+<script src="weather.js?v=5"></script>
+<script src="notify.js?v=2"></script>
 <script src="calc.js?v=1"></script>
 </body>
 </html>

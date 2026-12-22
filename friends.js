@@ -64,7 +64,7 @@
     presRef(me()).set({ chips: Math.max(0, Math.floor(Number(H.getChips()) || 0)), lastSeen: lastBeat })
       .then(function () { if (F.presDenied) { F.presDenied = false; render(); } })
       .catch(function (e) {
-        console.warn("Player Hub presence update failed:", e && e.code ? e.code : e);
+        console.warn("All in One presence update failed:", e && e.code ? e.code : e);
         if (e && e.code === "permission-denied" && !F.presDenied) { F.presDenied = true; render(); }
       });
   }
@@ -137,7 +137,7 @@
       F.chats = m; render();
     }, warn("chats")));
   }
-  function warn(what) { return function (e) { console.warn("Player Hub friends " + what + " listener failed:", e && e.code ? e.code : e); }; }
+  function warn(what) { return function (e) { console.warn("All in One friends " + what + " listener failed:", e && e.code ? e.code : e); }; }
   // Keep my own friend list in step with requests (I only ever write my own list)
   function reconcile() {
     var uid = me(); if (!uid) return;
@@ -213,7 +213,7 @@
         seen[x.uid] = 1; out.push(x);
       });
       F.results = out.slice(0, 10); renderResults();
-    }).catch(function (e) { console.warn("Player Hub friend search failed:", e && e.code ? e.code : e); });
+    }).catch(function (e) { console.warn("All in One friend search failed:", e && e.code ? e.code : e); });
   }
   function resultsHTML() {
     if (!F.search.trim()) return "";
@@ -349,7 +349,7 @@
     var fr = friendList("friend");
     h += '<section class="panel"><div class="sec-head"><h2>Your Friends</h2></div>';
     var readBlocked = Object.keys(F.presReadDenied).some(function (k) { return F.presReadDenied[k] >= 2; });
-    if (fr.length && (F.presDenied || readBlocked)) h += '<p class="autherr">Online status and chip balances need the updated Player Hub rules published in Firebase (Firestore Database &gt; Rules).</p>';
+    if (fr.length && (F.presDenied || readBlocked)) h += '<p class="autherr">Online status and chip balances need the updated All in One rules published in Firebase (Firestore Database &gt; Rules).</p>';
     h += fr.length ? fr.map(function (f) {
       var dot = unread(chatId(me(), f.uid)) ? '<span class="udot" aria-label="New message"></span>' : "";
       return '<div class="frow"><span class="fr-name fr-col"><span>' + dot + esc(f.name) + "</span>" + presenceHTML(f.uid) + "</span>" +
@@ -390,7 +390,7 @@
     if (a === "add") return addFriend(($("addFriendIn") || {}).value);
     if (a === "addres") { var hit = F.results.filter(function (x) { return x.uid === id; })[0]; if (hit) { sendRequest(hit.uid, hit.p); setTimeout(renderResults, 600); } return; }
     if (a === "copycode") {
-      var txt = "Add me on Player Hub! My friend code is " + myCode();
+      var txt = "Add me on All in One! My friend code is " + myCode();
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { H.toast("Friend code copied"); }, function () { H.toast("Your code: " + myCode()); });
       else H.toast("Your code: " + myCode());
       return;
@@ -428,7 +428,7 @@
 
   function setupError(e) {
     var c = (e && e.code) || (e && e.message) || "";
-    if (String(c).indexOf("permission-denied") >= 0) return "Friends isn't switched on yet. The Player Hub database rules need to be published in the Firebase console (Firestore Database > Rules) first.";
+    if (String(c).indexOf("permission-denied") >= 0) return "Friends isn't switched on yet. The All in One database rules need to be published in the Firebase console (Firestore Database > Rules) first.";
     if (String(c).indexOf("unavailable") >= 0 || String(c) === "timeout" || navigator.onLine === false) return "Couldn't reach the server. Check your internet connection and try again.";
     return "Couldn't set up Friends right now (" + String(c || "unknown error").slice(0, 60) + "). Please try again.";
   }
@@ -442,7 +442,7 @@
       startListeners(); startPresence(); render();
     }).catch(function (e) {
       if (F.user !== u || seq !== F.setupSeq) return;
-      console.warn("Player Hub friend profile setup failed:", e && e.code ? e.code : e);
+      console.warn("All in One friend profile setup failed:", e && e.code ? e.code : e);
       F.error = setupError(e); render();
     });
   }

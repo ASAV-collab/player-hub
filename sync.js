@@ -212,7 +212,7 @@
       if (pushAgain) { pushAgain = false; schedulePush(300); }
     }).catch(function (err) {
       pushing = false;
-      console.warn("Player Hub sync upload failed:", err && err.code ? err.code : err);
+      console.warn("All in One sync upload failed:", err && err.code ? err.code : err);
       setStatus(navigator.onLine === false || (err && err.code === "unavailable") ? "offline" : "error");
     });
   }
@@ -246,7 +246,7 @@
     ready = false;
     setStatus("saving");
     unsub = docRef().onSnapshot({ includeMetadataChanges: true }, handleSnapshot, function (err) {
-      console.warn("Player Hub sync listen failed:", err && err.code ? err.code : err);
+      console.warn("All in One sync listen failed:", err && err.code ? err.code : err);
       setStatus("error");
     });
   }
@@ -303,7 +303,7 @@
     $("authTitle").textContent = md === "create" ? "Create Account" : "Sign In";
     $("authSub").textContent = md === "create"
       ? "Create an account once, then sign in on your laptop and phone to keep everything in sync."
-      : "Sign in to sync your Player Hub between your laptop and phone.";
+      : "Sign in to sync All in One between your laptop and phone.";
     $("authSubmit").textContent = md === "create" ? "Create Account" : "Sign In";
     $("authSwitchText").textContent = md === "create" ? "Already have an account?" : "New here?";
     $("authSwitch").textContent = md === "create" ? "Sign In" : "Create Account";

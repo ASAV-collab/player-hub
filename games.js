@@ -311,9 +311,9 @@
     seatRef(TB.code, f.user.uid).update({ action: a, actionSeq: seq }).catch(function () { H.toast("Move didn't go through, try again"); });
   }
   function shareCode() {
-    var text = "Join my Blackjack table in Player Hub! Invite code: " + TB.code;
+    var text = "Join my Blackjack table in All in One! Invite code: " + TB.code;
     var url = location.origin + location.pathname;
-    if (navigator.share) { navigator.share({ title: "Player Hub Blackjack", text: text, url: url }).catch(function () {}); return; }
+    if (navigator.share) { navigator.share({ title: "All in One Blackjack", text: text, url: url }).catch(function () {}); return; }
     var done = function () { H.toast("Invite code copied"); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text + " " + url).then(done, function () { H.toast("Invite code: " + TB.code); });
     else H.toast("Invite code: " + TB.code);

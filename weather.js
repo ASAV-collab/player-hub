@@ -70,7 +70,7 @@
       W.gps = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       save(); W.page = 0; W.mode = "pages"; render(); fetchVisible(true);
     }, function () {
-      W.error = "Location is off for Player Hub. Search for your city below to add it.";
+      W.error = "Location is off for All in One. Search for your city below to add it.";
       W.mode = "list"; render();
       var c = $("wxCity"); if (c) c.focus();
     }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 30 * 60 * 1000 });
