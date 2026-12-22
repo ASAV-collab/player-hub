@@ -865,3 +865,6 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 .app-nm{font-size:13.5px;line-height:1.22}
 @media (max-width:360px){ .app-nm{font-size:12.5px} }
 @media (min-width:800px){ .app-nm{font-size:15px} }
+/* give each name the full width of its column, so words wrap between words instead of mid-word */
+.home-grid .app{width:100%}
+.home-grid .app-nm{width:100%;word-break:normal;overflow-wrap:anywhere}
