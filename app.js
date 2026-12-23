@@ -518,17 +518,17 @@
       }
     });
   }
-  function taskModal(id, presetFolder, presetOnce) {
+  function taskModal(id, presetFolder, presetOnce, presetDate) {
     var x = id ? state.tasks.filter(function (y) { return y.id === id; })[0] : null;
     var rpt = x ? (x.date ? "once" : (taskDays(x).length && taskDays(x).length < 7 ? "days" : "daily")) : (presetOnce ? "once" : "daily");
     var pickDays = x && !x.date ? taskDays(x) : [];
     if (!pickDays.length) pickDays = [new Date().getDay()];
-    var onceDate = x && x.date ? x.date : todayKey();
+    var onceDate = x && x.date ? x.date : (presetDate || todayKey());
     var type = x ? x.type : "check";
     var dm = x && x.type === "timed" ? Math.floor(x.duration / 60) : 1, ds = x && x.type === "timed" ? x.duration % 60 : 0;
     var curFolder = x ? folderOf(x) : (presetFolder || "");
     var folderOpts = '<option value="">Unsorted</option>' + state.folders.map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === curFolder ? " selected" : "") + ">" + esc(f.name) + "</option>"; }).join("");
-    openModal(x ? "Edit Task" : (presetOnce ? "Add Task for Today" : "Add Daily Task"),
+    openModal(x ? "Edit Task" : (presetOnce ? (presetDate && presetDate !== todayKey() ? "Add Task for " + dayLabel(presetDate) : "Add Task for Today") : "Add Daily Task"),
       '<label class="fld"><span>Task</span><input id="tTitle" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 25 Pushups or Mountain Climbers" value="' + esc(x ? x.title : "") + '"></label>' +
       '<label class="fld"><span>Folder</span><select id="tFolder" class="sel">' + folderOpts + "</select></label>" +
       '<div class="fld"><span>Type</span><div class="opts"><button type="button" class="opt' + (type === "check" ? " on" : "") + '" data-type="check">&#9745; Check-off<small>Reps / habit</small></button>' +
@@ -870,8 +870,10 @@
     done.forEach(function (id) { if (!state.tasks.some(function (x) { return x.id === id; })) rows.push('<div class="row task done"><span class="cbox">' + CK + '</span><div class="rtext"><span class="rtitle">(deleted task)</span></div></div>'); });
     done.forEach(function (id) { var dx = state.tasks.filter(function (x) { return x.id === id; })[0]; if (dx && dayList.indexOf(dx) < 0) rows.push('<div class="row task done" data-id="' + esc(dx.id) + '"><button class="cbox" type="button" data-cal="toggle" aria-label="Uncheck">' + CK + '</button><div class="rtext"><span class="rtitle">' + esc(dx.title) + '</span><div class="rmeta">Done</div></div></div>'); });
     var dn2 = dayList.filter(function (x) { return done.indexOf(x.id) >= 0; }).length;
+    var canAdd = selected >= todayKey();
     $("dayTasks").innerHTML = '<div class="daytasks-head">Daily Task \u00B7 ' + dn2 + " of " + dayList.length + " done</div>" +
-      (rows.length ? rows.join("") : '<div class="empty">No daily tasks yet. Tap <b>+ Add Task</b> to add one.</div>');
+      (rows.length ? rows.join("") : '<div class="empty">No tasks on this day.</div>') +
+      (canAdd ? '<button class="btn sm day-add" type="button" data-cal="add">+ Add task for ' + (selected === todayKey() ? "today" : esc(dayLabel(selected))) + "</button>" : "");
     var list = notesOn(selected);
     $("notesSummary").innerHTML = "&#128221; Notes" + (list.length ? " (" + list.length + ")" : "");
     if (list.length && !$("notesBox").dataset.touched) $("notesBox").open = true;
@@ -888,6 +890,7 @@
     Array.prototype.forEach.call($("savedList").querySelectorAll(".ntext"), autoGrow);
   }
   $("dayTasks").addEventListener("click", function (e) {
+    if (e.target.closest('[data-cal="add"]')) { taskModal(null, "", true, selected); return; }
     var b = e.target.closest('[data-cal="toggle"]'); if (!b || b.disabled) return;
     var id = b.closest(".row").dataset.id;
     setDone(id, selected, !isDone(id, selected));
