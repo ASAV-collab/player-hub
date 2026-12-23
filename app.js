@@ -91,7 +91,7 @@
     map["profile"] = JSON.stringify([st.profile.name || "", st.profile.subtitle || ""]);
     (st.banks || []).forEach(function (b) { map["bank:" + b.id] = JSON.stringify([b.name, b.balance]); });
     (st.goals || []).forEach(function (g, i) { map["goal:" + g.id] = JSON.stringify([g.text, !!g.done, i]); });
-    (st.tasks || []).forEach(function (x, i) { map["task:" + x.id] = JSON.stringify([x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]); });
+    (st.tasks || []).forEach(function (x, i) { var sig = [x.title, x.type, x.duration, i, x.folder || "", x.remindAt || ""]; if ((x.days && x.days.length) || x.date) sig.push((x.days || []).join(","), x.date || ""); map["task:" + x.id] = JSON.stringify(sig); });
     (st.folders || []).forEach(function (f, i) { map["folder:" + f.id] = JSON.stringify([f.name, i]); });
     (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text, n.color || 0]); });
     (st.playlists || []).forEach(function (p) { map["playlist:" + p.id] = JSON.stringify([p.name, p.songs]); });
@@ -261,16 +261,34 @@
     while (dayHasDone(keyOf(d)) && n < 10000) { n++; d.setDate(d.getDate() - 1); }
     return n;
   }
+  // which tasks belong on a day: every-day tasks, tasks set to that weekday, and one-day tasks for that date
+  var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function taskDays(x) { return Array.isArray(x.days) ? x.days.filter(function (n) { return n >= 0 && n <= 6; }) : []; }
+  function taskOnDay(x, k) {
+    if (x.date) return x.date === k;
+    var d = taskDays(x);
+    return !d.length || d.indexOf(dateOf(k).getDay()) >= 0;
+  }
+  function tasksOn(k) { return state.tasks.filter(function (x) { return taskOnDay(x, k); }); }
+  function todaysTasks() { return tasksOn(todayKey()); }
+  function repeatLabel(x) {
+    if (x.date) return x.date === todayKey() ? "Today only" : "Only " + dayLabel(x.date);
+    var d = taskDays(x).slice().sort();
+    if (!d.length || d.length === 7) return "";
+    if (d.join() === "1,2,3,4,5") return "Weekdays";
+    if (d.join() === "0,6") return "Weekends";
+    return d.map(function (n) { return WD[n]; }).join(", ");
+  }
   function doneTodayCount() {
     var t = todayKey();
-    return state.tasks.filter(function (x) { return isDone(x.id, t); }).length;
+    return todaysTasks().filter(function (x) { return isDone(x.id, t); }).length;
   }
 
   // ---------- CARD & MONEY ----------
   function renderCard() {
     $("pName").textContent = state.profile.name || "Your Name";
     $("pSub").textContent = state.profile.subtitle || "Tap Edit to add a title";
-    $("statTasks").textContent = doneTodayCount() + "/" + state.tasks.length;
+    $("statTasks").textContent = doneTodayCount() + "/" + todaysTasks().length;
     $("statStreak").innerHTML = "&#128293; " + streak();
     var gd = state.goals.filter(function (g) { return g.done; }).length;
     $("statGoals").textContent = gd + "/" + state.goals.length;
@@ -406,8 +424,16 @@
     var t = todayKey(), closed = closedFolders();
     var groups = state.folders.map(function (f) { return { id: f.id, name: f.name, real: true }; });
     groups.push({ id: "", name: "Unsorted", real: false });
+    var todayList = todaysTasks();
+    // tasks for other weekdays or a later date (past one-day tasks stay hidden)
+    var later = state.tasks.filter(function (x) { return !taskOnDay(x, t) && !(x.date && x.date < t); });
+    var otherOpen = !!closed["_otherdays_open"];
+    var otherHTML = later.length ? '<div class="folder other-days" data-fid="_otherdays">' +
+      '<div class="fhead"><button class="ftoggle" type="button" data-fact="toggle" aria-expanded="' + otherOpen + '">' +
+      '<span class="fname">&#128197; Other days</span><span class="fcount">' + later.length + '</span><span class="td-caret" aria-hidden="true">&#9662;</span></button></div>' +
+      '<div class="fbody"' + (otherOpen ? "" : " hidden") + ">" + '<p class="fempty">Not on today\u2019s list. They show up on their days.</p>' + later.map(laterRow).join("") + "</div></div>" : "";
     $("tasks").innerHTML = groups.map(function (g) {
-      var items = state.tasks.filter(function (x) { return folderOf(x) === g.id; });
+      var items = todayList.filter(function (x) { return folderOf(x) === g.id; });
       if (!g.real && !items.length) return "";
       var dn = items.filter(function (x) { return isDone(x.id, t); }).length;
       var open = !closed[g.id || "_unsorted"];
@@ -416,10 +442,16 @@
         '<span class="fname">&#128193; ' + esc(g.name) + '</span><span class="fcount">' + dn + "/" + items.length + '</span><span class="td-caret" aria-hidden="true">&#9662;</span></button>' +
         (g.real ? '<button class="rbtn" type="button" data-fact="edit" aria-label="Rename or delete folder">&#9998;&#65039;</button>' : "") + "</div>" +
         '<div class="fbody"' + (open ? "" : " hidden") + ">" +
-        (items.length ? items.map(taskRow).join("") : '<div class="fempty">No tasks in this folder yet.</div>') + "</div></div>";
-    }).join("");
+        (items.length ? items.map(taskRow).join("") : '<div class="fempty">No tasks in this folder today.</div>') + "</div></div>";
+    }).join("") + otherHTML;
     $("tasksEmpty").hidden = state.tasks.length > 0;
-    $("taskSummary").textContent = doneTodayCount() + " of " + state.tasks.length + " done today  \u00B7  " + streak() + "-day streak";
+    $("taskSummary").textContent = doneTodayCount() + " of " + todayList.length + " done today  \u00B7  " + streak() + "-day streak";
+  }
+  function laterRow(x) {
+    return '<div class="row task later" data-id="' + esc(x.id) + '"><span class="cbox later-ic" aria-hidden="true">&#128197;</span>' +
+      '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + esc(repeatLabel(x)) + "</div></div>" +
+      '<button class="rbtn" type="button" data-act="edit" aria-label="Edit task">&#9998;&#65039;</button>' +
+      '<button class="rbtn" type="button" data-act="del" aria-label="Delete task">&#128465;&#65039;</button></div>';
   }
   function taskRow(x) {
     var t = todayKey();
@@ -427,7 +459,7 @@
     var timed = x.type === "timed";
       return '<div class="row task' + (done ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
         '<button class="cbox" type="button" data-act="toggle" aria-label="' + (done ? "Uncheck for today" : "Check off for today") + '">' + (done ? CK : UN) + '</button>' +
-        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (x.remindAt ? " &middot; &#9200; " + fmtTime12(x.remindAt) : "") + (done ? " &middot; Done today" : "") + '</div></div>' +
+        '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (timed ? "&#9201;&#65039; Timed &middot; " + fmtDur(x.duration) : "&#9745; Check-off") + (x.remindAt ? " &middot; &#9200; " + fmtTime12(x.remindAt) : "") + (repeatLabel(x) ? " &middot; &#128197; " + repeatLabel(x) : "") + (done ? " &middot; Done today" : "") + '</div></div>' +
         (timed ? '<button class="tbtn-start" type="button" data-act="timer">&#9654; Timer</button>' : "") +
         '<button class="rbtn" type="button" data-act="edit" aria-label="Edit task">&#9998;&#65039;</button>' +
         '<button class="rbtn" type="button" data-act="del" aria-label="Delete task">&#128465;&#65039;</button></div>';
@@ -436,8 +468,8 @@
     var fb = e.target.closest("[data-fact]");
     if (fb) {
       var fid = fb.closest(".folder").dataset.fid;
-      if (fb.dataset.fact === "toggle") { var body = fb.closest(".folder").querySelector(".fbody"); var willOpen = body.hidden; body.hidden = !willOpen; fb.setAttribute("aria-expanded", String(willOpen)); setFolderClosed(fid || "_unsorted", !willOpen); }
-      if (fb.dataset.fact === "edit") folderModal(fid);
+      if (fb.dataset.fact === "toggle") { var body = fb.closest(".folder").querySelector(".fbody"); var willOpen = body.hidden; body.hidden = !willOpen; fb.setAttribute("aria-expanded", String(willOpen)); if (fid === "_otherdays") setFolderClosed("_otherdays_open", willOpen); else setFolderClosed(fid || "_unsorted", !willOpen); }
+      if (fb.dataset.fact === "edit" && fid !== "_otherdays") folderModal(fid);
       return;
     }
     var btn = e.target.closest("[data-act]"); if (!btn) return;
@@ -455,6 +487,7 @@
     }
   });
   $("addTask").addEventListener("click", function () { taskModal(null); });
+  $("addToday").addEventListener("click", function () { taskModal(null, "", true); });
   $("addFolder").addEventListener("click", function () { folderModal(null); });
   function folderModal(id) {
     var f = id ? state.folders.filter(function (g) { return g.id === id; })[0] : null;
@@ -485,24 +518,44 @@
       }
     });
   }
-  function taskModal(id, presetFolder) {
+  function taskModal(id, presetFolder, presetOnce) {
     var x = id ? state.tasks.filter(function (y) { return y.id === id; })[0] : null;
+    var rpt = x ? (x.date ? "once" : (taskDays(x).length && taskDays(x).length < 7 ? "days" : "daily")) : (presetOnce ? "once" : "daily");
+    var pickDays = x && !x.date ? taskDays(x) : [];
+    if (!pickDays.length) pickDays = [new Date().getDay()];
+    var onceDate = x && x.date ? x.date : todayKey();
     var type = x ? x.type : "check";
     var dm = x && x.type === "timed" ? Math.floor(x.duration / 60) : 1, ds = x && x.type === "timed" ? x.duration % 60 : 0;
     var curFolder = x ? folderOf(x) : (presetFolder || "");
     var folderOpts = '<option value="">Unsorted</option>' + state.folders.map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === curFolder ? " selected" : "") + ">" + esc(f.name) + "</option>"; }).join("");
-    openModal(x ? "Edit Task" : "Add Daily Task",
+    openModal(x ? "Edit Task" : (presetOnce ? "Add Task for Today" : "Add Daily Task"),
       '<label class="fld"><span>Task</span><input id="tTitle" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 25 Pushups or Mountain Climbers" value="' + esc(x ? x.title : "") + '"></label>' +
       '<label class="fld"><span>Folder</span><select id="tFolder" class="sel">' + folderOpts + "</select></label>" +
       '<div class="fld"><span>Type</span><div class="opts"><button type="button" class="opt' + (type === "check" ? " on" : "") + '" data-type="check">&#9745; Check-off<small>Reps / habit</small></button>' +
       '<button type="button" class="opt' + (type === "timed" ? " on" : "") + '" data-type="timed">&#9201;&#65039; Timed<small>Has a timer</small></button></div></div>' +
       '<div class="fld" id="tDurWrap"' + (type === "timed" ? "" : " hidden") + '><span>Duration</span><div class="dur"><label>Minutes<input id="tMin" type="number" inputmode="numeric" min="0" max="999" value="' + dm + '"></label><label>Seconds<input id="tSec" type="number" inputmode="numeric" min="0" max="59" value="' + ds + '"></label></div></div>' +
+      '<div class="fld"><span>Repeats</span><div class="rpts">' +
+        [["daily", "Every day"], ["days", "Some days"], ["once", "One day"]].map(function (r) { return '<button type="button" class="rpt' + (r[0] === rpt ? " on" : "") + '" data-rpt="' + r[0] + '">' + r[1] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="fld" id="tDaysWrap"' + (rpt === "days" ? "" : " hidden") + '><span>On these days</span><div class="wdays">' +
+        [1, 2, 3, 4, 5, 6, 0].map(function (n) { return '<button type="button" class="wday' + (pickDays.indexOf(n) >= 0 ? " on" : "") + '" data-wd="' + n + '" aria-pressed="' + (pickDays.indexOf(n) >= 0) + '">' + WD[n] + "</button>"; }).join("") + "</div></div>" +
+      '<label class="fld" id="tOnceWrap"' + (rpt === "once" ? "" : " hidden") + '><span>Day</span><input id="tOnce" type="date" value="' + esc(onceDate) + '" min="' + todayKey() + '"></label>' +
       '<label class="fld"><span>Reminder time (optional)</span><input id="tRemind" type="time" value="' + esc(x && x.remindAt ? x.remindAt : "") + '"></label>' +
       '<p class="err" id="tErr" hidden></p><div class="m-actions"><button class="btn" id="tCancel" type="button">Cancel</button><button class="btn primary" id="tSave" type="button">Save</button></div>', function (m) {
       Array.prototype.forEach.call(m.querySelectorAll(".opt"), function (o) { o.onclick = function () {
         type = o.dataset.type;
         Array.prototype.forEach.call(m.querySelectorAll(".opt"), function (p) { p.classList.toggle("on", p === o); });
         m.querySelector("#tDurWrap").hidden = type !== "timed";
+      }; });
+      Array.prototype.forEach.call(m.querySelectorAll(".rpt"), function (o) { o.onclick = function () {
+        rpt = o.dataset.rpt;
+        Array.prototype.forEach.call(m.querySelectorAll(".rpt"), function (p) { p.classList.toggle("on", p === o); });
+        m.querySelector("#tDaysWrap").hidden = rpt !== "days";
+        m.querySelector("#tOnceWrap").hidden = rpt !== "once";
+      }; });
+      Array.prototype.forEach.call(m.querySelectorAll(".wday"), function (o) { o.onclick = function () {
+        var n = +o.dataset.wd, i = pickDays.indexOf(n);
+        if (i >= 0) pickDays.splice(i, 1); else pickDays.push(n);
+        o.classList.toggle("on", i < 0); o.setAttribute("aria-pressed", String(i < 0));
       }; });
       var err = function (t) { m.querySelector("#tErr").textContent = t; m.querySelector("#tErr").hidden = !t; };
       m.querySelector("#tCancel").onclick = closeModal;
@@ -516,7 +569,14 @@
         }
         var folder = m.querySelector("#tFolder").value;
         var remindAt = /^\d{2}:\d{2}$/.test(m.querySelector("#tRemind").value) ? m.querySelector("#tRemind").value : "";
-        if (x) { x.title = title; x.type = type; x.duration = dur; x.folder = folder; x.remindAt = remindAt; } else state.tasks.push({ id: uid(), title: title, type: type, duration: dur, folder: folder, remindAt: remindAt });
+        var days = [], date = "";
+        if (rpt === "days") { days = pickDays.slice().sort(); if (!days.length) return err("Pick at least one day."); if (days.length === 7) days = []; }
+        if (rpt === "once") { date = m.querySelector("#tOnce").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err("Please pick a day."); }
+        var rec = x || { id: uid() };
+        rec.title = title; rec.type = type; rec.duration = dur; rec.folder = folder; rec.remindAt = remindAt;
+        if (days.length) rec.days = days; else delete rec.days;
+        if (date) rec.date = date; else delete rec.date;
+        if (!x) state.tasks.push(rec);
         save(); closeModal(); renderTasks(); renderDay(); renderCalendar();
       };
     });
@@ -800,16 +860,17 @@
     hp.hidden = !hol.length;
     hp.innerHTML = hol.map(function (h) { return '<span class="holpill"><span>' + h.icon + "</span>" + esc(h.name) + "</span>"; }).join("");
     // the same daily tasks as the Daily Task list, checkable for today and past days
-    var done = doneList(selected), future = selected > todayKey();
-    var rows = state.tasks.map(function (x) {
+    var done = doneList(selected), future = selected > todayKey(), dayList = tasksOn(selected);
+    var rows = dayList.map(function (x) {
       var dn = done.indexOf(x.id) >= 0;
       return '<div class="row task' + (dn ? " done" : "") + '" data-id="' + esc(x.id) + '">' +
         '<button class="cbox" type="button" data-cal="toggle"' + (future ? " disabled" : "") + ' aria-label="' + (dn ? "Uncheck" : "Check off") + '">' + (dn ? CK : UN) + "</button>" +
         '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + (future ? "Coming up" : dn ? "Done" : selected === todayKey() ? "Not done yet" : "Not done") + (x.remindAt ? " &middot; &#9200; " + fmtTime12(x.remindAt) : "") + "</div></div></div>";
     });
     done.forEach(function (id) { if (!state.tasks.some(function (x) { return x.id === id; })) rows.push('<div class="row task done"><span class="cbox">' + CK + '</span><div class="rtext"><span class="rtitle">(deleted task)</span></div></div>'); });
-    var dn2 = state.tasks.filter(function (x) { return done.indexOf(x.id) >= 0; }).length;
-    $("dayTasks").innerHTML = '<div class="daytasks-head">Daily Task \u00B7 ' + dn2 + " of " + state.tasks.length + " done</div>" +
+    done.forEach(function (id) { var dx = state.tasks.filter(function (x) { return x.id === id; })[0]; if (dx && dayList.indexOf(dx) < 0) rows.push('<div class="row task done" data-id="' + esc(dx.id) + '"><button class="cbox" type="button" data-cal="toggle" aria-label="Uncheck">' + CK + '</button><div class="rtext"><span class="rtitle">' + esc(dx.title) + '</span><div class="rmeta">Done</div></div></div>'); });
+    var dn2 = dayList.filter(function (x) { return done.indexOf(x.id) >= 0; }).length;
+    $("dayTasks").innerHTML = '<div class="daytasks-head">Daily Task \u00B7 ' + dn2 + " of " + dayList.length + " done</div>" +
       (rows.length ? rows.join("") : '<div class="empty">No daily tasks yet. Tap <b>+ Add Task</b> to add one.</div>');
     var list = notesOn(selected);
     $("notesSummary").innerHTML = "&#128221; Notes" + (list.length ? " (" + list.length + ")" : "");
@@ -987,7 +1048,7 @@
     chipsSettled: function () { return state.chips.settled || ""; },
     // saved weather cities (your own account only)
     // for task reminders
-    todayTasks: function () { var t = todayKey(); return state.tasks.map(function (x) { return { id: x.id, title: x.title, remindAt: x.remindAt || "", done: isDone(x.id, t) }; }); },
+    todayTasks: function () { var t = todayKey(); return todaysTasks().map(function (x) { return { id: x.id, title: x.title, remindAt: x.remindAt || "", done: isDone(x.id, t) }; }); },
     todayKey: todayKey,
     // Notes app (your own account only)
     memos: function () { return (state.memos || []).slice(); },
@@ -1041,7 +1102,7 @@
     tickClock();
     var calIc = (BUILTIN || {})["b:cal"]; // may be inside a folder, so look it up on the icon itself
     if (calIc) { calIc.querySelector(".cal-mon").textContent = DAYS[now.getDay()].slice(0, 3).toUpperCase(); calIc.querySelector(".cal-day").textContent = String(now.getDate()); }
-    var dn = doneTodayCount(), tot = state.tasks.length;
+    var dn = doneTodayCount(), tot = todaysTasks().length;
     // three small widgets: Money total, Weather, Daily Task (tap each to open its app)
     var wx = window.PlayerHubWeather && window.PlayerHubWeather.summary ? window.PlayerHubWeather.summary() : null;
     var left = tot - dn;

@@ -871,3 +871,14 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 /* one long word (like GlowCandle) gets a touch smaller so it stays on one line */
 .app-nm.nm-long{font-size:12px;letter-spacing:-.1px}
 @media (min-width:800px){ .app-nm.nm-long{font-size:13.5px} }
+
+/* ===== Daily Task: repeats on chosen days ===== */
+.rpts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rpt{min-height:44px;border-radius:12px;background:var(--panel2);border:2px solid transparent;font-size:14px;font-weight:700;color:var(--text)}
+.rpt.on,.wday.on{border-color:var(--accent,var(--blue));background:color-mix(in srgb,var(--accent,var(--blue)) 18%,var(--panel2))}
+.wdays{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.wday{min-height:42px;border-radius:11px;background:var(--panel2);border:2px solid transparent;font-size:13px;font-weight:700;color:var(--text);padding:0}
+.row.task.later{opacity:.78}
+.later-ic{display:flex;align-items:center;justify-content:center;font-size:18px}
+.other-days .fempty{margin:2px 0 6px}
+.headbtns{flex-wrap:wrap;justify-content:flex-end}
