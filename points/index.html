@@ -100,6 +100,7 @@ h2{font:800 22px/1.2 var(--f);margin:0}
 .week{display:flex;align-items:center;gap:5px;margin-top:10px;font-size:13px;color:var(--soft);flex-wrap:wrap}
 .dot{width:14px;height:14px;border-radius:4px;background:var(--track)}
 .dot.on{background:var(--done)}
+[hidden]{display:none!important}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .donebox{display:flex;align-items:center;gap:12px;min-height:48px;margin:-4px 0 10px;padding:6px 12px;border-radius:14px;border:1.5px solid rgba(125,211,252,.35);background:rgba(125,211,252,.06);font-weight:700;cursor:pointer}
 .donebox.on{border-color:var(--done);background:rgba(52,211,153,.12);color:var(--done)}
@@ -190,7 +191,7 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
 <main class="wrap">
   <div class="devbar" id="devbar" role="group" aria-label="Phones"></div>
   <div class="devtools" id="devtools"></div>
-  <section id="checkSec">
+  <section id="checkSec" hidden>
     <div class="panel">
       <div class="dayhead">
         <h2>Daily checklist</h2>
@@ -516,7 +517,7 @@ function render() {
   $('dayLabel').textContent = dayLabel(dayOff);
   $('nextDay').disabled = dayOff >= 0;
   $('prevDay').disabled = dayOff <= -60;
-  $('checkSec').hidden = vis.length === 0;
+  $('checkSec').hidden = true; // the Done today box on each card replaces the old checklist
   const dayTotal = daily.reduce((s, a) => s + (a.log[key]?.done ? a.log[key].amt : 0), 0);
   $('daySum').textContent = daily.length
     ? `${daily.filter(a => a.log[key]?.done).length} of ${daily.length} done · ${fmt(dayTotal)} points added${dayOff ? ' that day' : ''}`
