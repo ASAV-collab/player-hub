@@ -101,6 +101,9 @@ h2{font:800 22px/1.2 var(--f);margin:0}
 .dot{width:14px;height:14px;border-radius:4px;background:var(--track)}
 .dot.on{background:var(--done)}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.quick button{font-weight:800;font-size:16px;color:var(--acc);border-color:rgba(125,211,252,.35);background:rgba(125,211,252,.08)}
+.quick button:active{transform:scale(.96)}
 button{font:600 15px var(--f);min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.10);background:var(--glass);color:var(--ink);cursor:pointer}
 button:disabled{opacity:.35;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -549,7 +552,7 @@ function render() {
       }
       const acts = confirmId === a.id
         ? `<div class="confirm">Remove ${esc(a.name)}? <button type="button" class="danger" data-do="rm" data-id="${esc(a.id)}">Remove</button><button type="button" data-do="keep">Keep</button></div>`
-        : `<div class="acts"><button type="button" data-do="pts" data-id="${esc(a.id)}">Add points</button><button type="button" data-do="edit" data-id="${esc(a.id)}">Edit</button><button type="button" class="cash" data-do="cash" data-id="${esc(a.id)}">Cash out</button><button type="button" class="danger" data-do="ask" data-id="${esc(a.id)}">Remove</button></div>`;
+        : `<div class="quick">${[10, 50, 100].map(n => `<button type="button" data-do="q" data-n="${n}" data-id="${esc(a.id)}" aria-label="Add ${n} points to ${esc(a.name)}">+${n}</button>`).join('')}</div><div class="acts"><button type="button" data-do="pts" data-id="${esc(a.id)}">Add points</button><button type="button" data-do="edit" data-id="${esc(a.id)}">Edit</button><button type="button" class="cash" data-do="cash" data-id="${esc(a.id)}">Cash out</button><button type="button" class="danger" data-do="ask" data-id="${esc(a.id)}">Remove</button></div>`;
       return `<article class="card${done ? ' done' : ''}">
         <div class="top"><span class="cname">${esc(a.name)}<span class="tag${a.pay === 'cash' ? ' cash' : ''}">${a.pay === 'cash' ? 'Cash' : 'Gift cards'}</span></span><span class="pct">${done ? 'Goal reached' : Math.floor(p) + '%'}</span></div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(p)}" aria-label="${esc(a.name)} progress"><div class="fill" style="width:${p}%"></div></div>
@@ -668,6 +671,13 @@ $('list').addEventListener('click', e => {
       break;
     }
     case 'edit': openForm(a); break;
+    case 'q': {
+      const n = +b.dataset.n; if (!a || !n) break;
+      const before = snapshotApps();
+      a.points += n;
+      commit(`Added ${n} points to ${a.name}`, () => { apps = before; commit('Change undone'); });
+      break;
+    }
     case 'cash': {
       for (let i = 0; i < 12; i++) {
         const c = document.createElement('span'); c.className = 'coin';
