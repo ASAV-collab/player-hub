@@ -688,6 +688,22 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 .mu-eq-sl{flex:1;min-width:0;accent-color:#FB7185;height:28px}
 .mu-eqdb{width:50px;flex:none;text-align:right;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .mu-eqsheet.off .mu-eqbands{opacity:.45}
+.mu-pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.mu-actions .mu-djbtn{flex:none;padding:0 16px}
+.mu-djbtn.on{background:rgba(251,113,133,.14);border-color:rgba(251,113,133,.55);color:#FB7185}
+.mu-full.dj .mu-bigart{width:min(40vw,170px);font-size:64px;border-radius:18px}
+.mu-dj{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line2)}
+.mu-djdecks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mu-deck{min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:12px;background:var(--panel2)}
+.mu-deck.b{text-align:right}
+.mu-deck small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.mu-deck b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mu-xf{width:100%;height:30px;accent-color:#FB7185}
+.mu-xf:disabled{opacity:.8}
+.mu-djrow{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--muted2)}
+.mu-djrow .mu-fade{flex:1;min-width:0;accent-color:#FB7185}
+.mu-djrow span:last-child{width:34px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.mu-mixnow:disabled{opacity:.45}
 .mu-pick small{color:var(--muted)}
 
 /* ---------- Laptop / desktop layout (wide screens only; phones stay the same) ---------- */
