@@ -101,6 +101,12 @@ h2{font:800 22px/1.2 var(--f);margin:0}
 .dot{width:14px;height:14px;border-radius:4px;background:var(--track)}
 .dot.on{background:var(--done)}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.donebox{display:flex;align-items:center;gap:12px;min-height:48px;margin:-4px 0 10px;padding:6px 12px;border-radius:14px;border:1.5px solid rgba(125,211,252,.35);background:rgba(125,211,252,.06);font-weight:700;cursor:pointer}
+.donebox.on{border-color:var(--done);background:rgba(52,211,153,.12);color:var(--done)}
+.donebox small{font-weight:600;color:var(--soft)}
+.donebox input{appearance:none;width:30px;height:30px;flex:none;border:2px solid rgba(125,211,252,.45);border-radius:9px;background:#070A18;display:grid;place-content:center;cursor:pointer;margin:0;padding:0;min-height:0}
+.donebox input:checked{background:var(--done);border-color:var(--done);box-shadow:0 0 12px rgba(52,211,153,.5)}
+.donebox input:checked::after{content:"";width:12px;height:7px;border:solid #fff;border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .quick button{font-weight:800;font-size:16px;color:var(--acc);border-color:rgba(125,211,252,.35);background:rgba(125,211,252,.08)}
 .quick button:active{transform:scale(.96)}
@@ -470,7 +476,7 @@ function renderDevices() {
   if (show) {
     const today = dayKey(0);
     $('devSum').innerHTML = devices.map(dv => {
-      const list = apps.filter(a => a.device === dv.id), dl = list.filter(a => a.daily > 0 || a.log[today]);
+      const list = apps.filter(a => a.device === dv.id), dl = list;
       const pts = list.reduce((s, a) => s + a.points, 0);
       return `<div class="brow"><span>${esc(dv.name)}</span><em>${list.length} app${list.length === 1 ? '' : 's'} · ${dl.filter(a => a.log[today]?.done).length}/${dl.length} done today</em><b>${fmt(pts)} pts</b></div>`;
     }).join('') + `<div class="brow all" style="font-weight:700"><span>All phones</span><b>${fmt(apps.reduce((s, a) => s + a.points, 0))} pts</b></div>`;
@@ -482,9 +488,9 @@ function render() {
   renderDevices();
   const today = dayKey(0), key = dayKey(dayOff);
   const vis = visible();
-  const daily = vis.filter(a => a.daily > 0 || a.log[key]);
+  const daily = vis; // every app gets a box each day
   // stats (always today)
-  const todays = apps.filter(a => a.daily > 0 || a.log[today]);
+  const todays = apps;
   const earned = apps.reduce((s, a) => s + (a.log[today]?.done ? a.log[today].amt : 0), 0);
   $('sToday').textContent = fmt(earned);
   $('sDone').textContent = todays.filter(a => a.log[today]?.done).length + ' / ' + todays.length;
@@ -521,7 +527,7 @@ function render() {
       <label class="tick"><input type="checkbox" data-tick="${esc(a.id)}"${on ? ' checked' : ''}><span class="nm">${esc(a.name)}</span></label>
       <label class="amt"><input data-amt="${esc(a.id)}" inputmode="numeric" value="${esc(amt)}" aria-label="Points for ${esc(a.name)} on ${esc(dayLabel(dayOff))}">pts</label>
     </div>`;
-  }, dv => `<p class="grp">${esc(dv.name)}</p>`).join('') : `<p class="empty">Give an app a "points per day" amount and it shows up here to tick off each day.</p>`;
+  }, dv => `<p class="grp">${esc(dv.name)}</p>`).join('') : `<p class="empty">Add an app and it shows up here with a box to tick each day.</p>`;
 
   // goal cards
   if (!vis.length) {
@@ -554,6 +560,7 @@ function render() {
         ? `<div class="confirm">Remove ${esc(a.name)}? <button type="button" class="danger" data-do="rm" data-id="${esc(a.id)}">Remove</button><button type="button" data-do="keep">Keep</button></div>`
         : `<div class="quick">${[10, 50, 100].map(n => `<button type="button" data-do="q" data-n="${n}" data-id="${esc(a.id)}" aria-label="Add ${n} points to ${esc(a.name)}">+${n}</button>`).join('')}</div><div class="acts"><button type="button" data-do="pts" data-id="${esc(a.id)}">Add points</button><button type="button" data-do="edit" data-id="${esc(a.id)}">Edit</button><button type="button" class="cash" data-do="cash" data-id="${esc(a.id)}">Cash out</button><button type="button" class="danger" data-do="ask" data-id="${esc(a.id)}">Remove</button></div>`;
       return `<article class="card${done ? ' done' : ''}">
+        <label class="donebox${a.log[today]?.done ? ' on' : ''}"><input type="checkbox" data-done="${esc(a.id)}"${a.log[today]?.done ? ' checked' : ''}><span>${a.log[today]?.done ? 'Done today' : 'Done today?'}${a.daily ? ` <small>+${fmt(a.log[today]?.amt ?? a.daily)}</small>` : ''}</span></label>
         <div class="top"><span class="cname">${esc(a.name)}<span class="tag${a.pay === 'cash' ? ' cash' : ''}">${a.pay === 'cash' ? 'Cash' : 'Gift cards'}</span></span><span class="pct">${done ? 'Goal reached' : Math.floor(p) + '%'}</span></div>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(p)}" aria-label="${esc(a.name)} progress"><div class="fill" style="width:${p}%"></div></div>
         <div class="nums"><span><strong>${fmt(a.points)}</strong> of ${fmt(a.goal)} points</span><span>${a.worth ? `Worth ${money(a.worth)} · ` : ''}${done ? 'You made it' : fmt(left) + ' to go' + (days ? ` · about ${days} day${days === 1 ? '' : 's'}` : '')}</span></div>
@@ -658,6 +665,15 @@ $('prevDay').addEventListener('click', () => { dayOff--; render(); });
 $('nextDay').addEventListener('click', () => { if (dayOff < 0) { dayOff++; render(); } });
 
 // cards
+// the Done today box on each card uses the same record as today's checklist, so they always match
+$('list').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.done) return;
+  const a = apps.find(x => x.id === t.dataset.done); if (!a) return;
+  const key = dayKey(0), cur = a.log[key];
+  if (t.checked && !cur?.done) { const amt = cur ? cur.amt : a.daily; a.log[key] = { amt, done: true }; a.points += amt; }
+  else if (!t.checked && cur?.done) { a.points -= cur.amt; cur.done = false; }
+  commit();
+});
 $('list').addEventListener('click', e => {
   const b = e.target.closest('button[data-do]'); if (!b) return;
   const id = b.dataset.id, a = apps.find(x => x.id === id);
