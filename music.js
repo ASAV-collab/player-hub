@@ -96,9 +96,9 @@
   }
   function importFiles(files) {
     files = Array.prototype.slice.call(files || []);
-    if (!files.length) return;
+    if (!files.length) return Promise.resolve();
     var added = 0, dup = 0, bad = 0, full = false, i = 0;
-    function step() {
+    function step(done) {
       if (i >= files.length || full) {
         M.busy = "";
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
@@ -108,6 +108,7 @@
         if (bad) msg += " \u00b7 " + bad + " not a music file";
         if (full) msg = "Your phone ran out of space for songs" + (added ? " (added " + added + ")" : "");
         toast(msg);
+        if (done) done();
         return;
       }
       var f = files[i++];
@@ -122,9 +123,10 @@
         return tx(["meta", "data"], "readwrite", function (t) { t.objectStore("data").put({ id: k, buf: buf, type: meta.type }); t.objectStore("meta").put(meta); }).then(function () { M.songs.push(meta); added++; });
       }).catch(function (e) {
         if (e && (e.name === "QuotaExceededError" || /quota/i.test(String(e.message)))) full = true; else bad++;
-      }).then(step);
+      }).then(function () { step(done); });
     }
-    render(); step();
+    render();
+    return new Promise(function (done) { step(done); });
   }
   function deleteSong(k) {
     if (M.cur && M.cur.id === k) stop();
@@ -362,6 +364,7 @@
   function djSetOn(on) {
     M.dj.on = !!on;
     if (!on) endMix(true);
+    if (window.PlayerHubDJ) window.PlayerHubDJ.setOn(M.dj.on);
     if (routeAfterChange()) { if (M.dj.on) unlockEl(otherDeck()); savePrefs(); }
     render();
   }
@@ -592,11 +595,12 @@
       '<button type="button" class="mu-btn big" data-u="next" aria-label="Next">&#9197;</button>' +
       '<button type="button" class="mu-btn sm' + (M.repeat !== "off" ? " on" : "") + '" data-u="repeat" aria-label="Repeat">' + (M.repeat === "one" ? "&#128258;" : "&#128257;") + "</button></div>" +
       '<div class="mu-pills"><button type="button" class="mu-eqbtn' + (M.eq.on ? " on" : "") + '" data-u="eq" aria-label="Equalizer"><span class="mu-eqic" aria-hidden="true"><i></i><i></i><i></i></span>Equalizer<small>' + esc(eqPresetName()) + "</small></button>" +
-      '<button type="button" class="mu-eqbtn' + (M.dj.on ? " on" : "") + '" data-u="dj" aria-pressed="' + (M.dj.on ? "true" : "false") + '">&#127911; DJ<small>' + (M.dj.on ? "On" : "Off") + "</small></button></div>" + djPanelHTML() +
+      '<button type="button" class="mu-eqbtn' + (M.dj.on ? " on" : "") + '" data-u="dj" aria-pressed="' + (M.dj.on ? "true" : "false") + '">&#127911; DJ<small>' + (M.dj.on ? "On" : "Off") + "</small></button></div>" + (M.dj.on && window.PlayerHubDJ ? window.PlayerHubDJ.html() : djPanelHTML()) +
       '<div class="mu-used">' + esc(M.repeat === "one" ? "Repeating this song" : M.repeat === "all" ? "Repeating all" : "") + (M.shuffle ? (M.repeat !== "off" ? " \u00b7 " : "") + "Shuffle on" : "") + "</div></div>";
   }
   function render() {
     var root = $("musicRoot"); if (!root || !H()) return;
+    if (window.PlayerHubDJ && window.PlayerHubDJ.busyPointer()) { M.djDirty = true; return; }
     var focus = document.activeElement && document.activeElement.id, pos = focus === "muSearch" ? document.activeElement.selectionStart : 0;
     var body;
     if (M.tab === "lists" && M.openList) {
@@ -604,11 +608,12 @@
       if (!p) { M.openList = null; M.edit = false; body = listsHTML(); } else body = playlistHTML(p);
     } else body = M.tab === "lists" ? listsHTML() : songsHTML();
     root.innerHTML = '<div class="seg mu-seg"><button type="button" class="seg-btn' + (M.tab === "songs" ? " on" : "") + '" data-u="tab" data-t="songs">Songs</button><button type="button" class="seg-btn' + (M.tab === "lists" ? " on" : "") + '" data-u="tab" data-t="lists">Playlists</button></div>' +
-      body + miniHTML() + sheetHTML() + fullHTML();
+      body + (M.dj.on && !M.full && window.PlayerHubDJ ? window.PlayerHubDJ.html() : "") + miniHTML() + sheetHTML() + fullHTML();
     root.classList.toggle("has-mini", !!M.cur);
     if (focus === "muSearch") { var s = $("muSearch"); if (s) { s.focus(); try { s.setSelectionRange(pos, pos); } catch (e) {} } }
     var n = $("muListName"); if (n && (M.newList || M.rename)) n.focus();
     paintTime();
+    if (window.PlayerHubDJ) window.PlayerHubDJ.mounted();
   }
   function paintNow() {
     var a = $("muMiniPlay"), b = $("muBigPlay"), g = M.playing ? "\u275a\u275a" : "\u25b6";
@@ -719,13 +724,14 @@
     show: function () { if (!M.loaded) loadSongs(); else render(); },
     refresh: function () {
       var v = $("view-music"); if (!v || v.hidden) return;
-      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek" || a.id === "muXfade" || a.id === "muFade" || (a.classList && a.classList.contains("mu-eq-sl")))) return;
+      if (window.PlayerHubDJ && (window.PlayerHubDJ.busyPointer() || window.PlayerHubDJ.picking())) return;
+      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek" || a.id === "muXfade" || a.id === "muFade" || (a.classList && /^(djt-)/.test(a.className)) || (a.classList && a.classList.contains("mu-eq-sl")))) return;
       if (M.sheet && (M.sheet.type === "add" || M.sheet.type === "eq")) return;
       render();
     },
-    escape: function () { if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
+    escape: function () { if (window.PlayerHubDJ && window.PlayerHubDJ.escape()) return true; if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
     busy: function () { return !!M.busy || !!M.mix || (!!M.cur && !audio.paused); },
-    _m: M, get _audio() { return audio; }, _eq: function () { return { ctx: eqCtx ? eqCtx.state : null, routed: !!audio._src, gain: audio._g ? audio._g.gain.value : null, other: other ? { routed: !!other._src, paused: other.paused, gain: other._g ? other._g.gain.value : null } : null, mix: M.mix ? (M.mix.manual ? "manual" : "auto") : null, filters: eqFilters.map(function (n) { return n.gain.value; }) }; }, _import: importFiles, _ready: function () { return db(); }
+    _m: M, get _audio() { return audio; }, _eq: function () { return { ctx: eqCtx ? eqCtx.state : null, routed: !!audio._src, gain: audio._g ? audio._g.gain.value : null, other: other ? { routed: !!other._src, paused: other.paused, gain: other._g ? other._g.gain.value : null } : null, mix: M.mix ? (M.mix.manual ? "manual" : "auto") : null, filters: eqFilters.map(function (n) { return n.gain.value; }) }; }, _import: importFiles, _render: render, _djPanel: function () { return djPanelHTML(); }, _ready: function () { return db(); }
   };
   if ($("musicRoot")) init(); else document.addEventListener("DOMContentLoaded", init);
 })();
