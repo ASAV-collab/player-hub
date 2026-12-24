@@ -15,7 +15,24 @@
     shuffle: !!prefs.shuffle, repeat: prefs.repeat === "all" || prefs.repeat === "one" ? prefs.repeat : "off",
     full: false, sheet: null, edit: false, newList: false, rename: false, askDel: false, busy: "", used: 0
   };
-  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: M.shuffle, repeat: M.repeat })); } catch (e) {} }
+  // Equalizer: 8 bands, saved on this device with the other player settings.
+  var EQ_BANDS = [60, 150, 400, 1000, 2400, 6000, 10000, 16000];
+  var EQ_PRESETS = [
+    { id: "flat", name: "Flat", g: [0, 0, 0, 0, 0, 0, 0, 0] },
+    { id: "bass", name: "Bass Boost", g: [6, 5, 3, 1, 0, 0, 0, 0] },
+    { id: "treble", name: "Treble Boost", g: [0, 0, 0, 0, 2, 4, 5, 6] },
+    { id: "vocal", name: "Vocal", g: [-2, -1, 1, 4, 4, 2, 0, -1] },
+    { id: "rock", name: "Rock", g: [4, 3, -1, -2, 0, 2, 3, 4] },
+    { id: "pop", name: "Pop", g: [-1, 1, 3, 4, 3, 0, -1, -1] },
+    { id: "acoustic", name: "Acoustic", g: [3, 2, 1, 1, 2, 2, 3, 2] },
+    { id: "electronic", name: "Electronic", g: [5, 4, 0, -2, 1, 2, 4, 5] },
+    { id: "night", name: "Late Night", g: [3, 2, 0, 0, 0, 1, 2, 3] }
+  ];
+  M.eq = (function () {
+    var e = prefs.eq || {}, g = Array.isArray(e.gains) && e.gains.length === EQ_BANDS.length ? e.gains.map(function (x) { x = Math.round(+x || 0); return Math.max(-12, Math.min(12, x)); }) : [0, 0, 0, 0, 0, 0, 0, 0];
+    return { on: !!e.on, preset: typeof e.preset === "string" ? e.preset : "flat", gains: g };
+  })();
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: M.shuffle, repeat: M.repeat, eq: { on: M.eq.on, preset: M.eq.preset, gains: M.eq.gains } })); } catch (e) {} }
 
   // ---------- storage on this device ----------
   var dbp = null;
@@ -129,6 +146,7 @@
     keys = keys.filter(function (k) { return byKey(k); });
     if (!keys.length) { toast("None of these songs are on this device yet"); return; }
     unlock();
+    if (M.eq.on && !eqConnect()) { M.eq.on = false; savePrefs(); }
     M.base = keys.slice(); M.queueName = name || "";
     M.queue = order(keys, startK || (M.shuffle ? null : keys[0]));
     var at = M.shuffle ? 0 : Math.max(0, M.queue.indexOf(startK));
@@ -149,7 +167,7 @@
     render();
   }
   function stop() { loadSeq++; try { audio.pause(); } catch (e) {} M.cur = null; M.qi = -1; M.playing = false; M.full = false; if (curUrl) { try { URL.revokeObjectURL(curUrl); } catch (e) {} curUrl = null; } audio.removeAttribute("src"); render(); }
-  function toggle() { if (!M.cur) return; if (audio.paused) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); } else audio.pause(); }
+  function toggle() { if (!M.cur) return; if (audio.paused) { if (M.eq.on) eqConnect(); var p = audio.play(); if (p && p.catch) p.catch(function () {}); } else audio.pause(); }
   function next(auto) {
     if (!M.queue.length) return;
     if (auto && M.repeat === "one") { audio.currentTime = 0; audio.play().catch(function () {}); return; }
@@ -184,11 +202,91 @@
       try { ms.setActionHandler("seekto", function (d) { if (d && d.seekTime != null) audio.currentTime = d.seekTime; }); } catch (e) {}
     } catch (e) {}
   }
-  audio.addEventListener("play", function () { if (audio.src === SILENT) return; M.playing = true; paintNow(); });
-  audio.addEventListener("pause", function () { M.playing = false; paintNow(); });
-  audio.addEventListener("ended", function () { if (audio.src === SILENT || !M.cur) return; next(true); });
-  audio.addEventListener("timeupdate", paintTime);
-  audio.addEventListener("loadedmetadata", paintTime);
+  function onPlay() { if (this !== audio || audio.src === SILENT) return; M.playing = true; eqWake(); paintNow(); }
+  function onPause() { if (this !== audio) return; M.playing = false; paintNow(); }
+  function onEnded() { if (this !== audio || audio.src === SILENT || !M.cur) return; next(true); }
+  function onTime() { if (this === audio) paintTime(); }
+  var AUDIO_EVENTS = { play: onPlay, pause: onPause, ended: onEnded, timeupdate: onTime, loadedmetadata: onTime };
+  function bindAudio(a, on) { for (var ev in AUDIO_EVENTS) { if (on) a.addEventListener(ev, AUDIO_EVENTS[ev]); else a.removeEventListener(ev, AUDIO_EVENTS[ev]); } }
+  bindAudio(audio, true);
+
+  // ---------- equalizer ----------
+  // The song is routed through Web Audio filters only while the equalizer is on. Turning it off hands
+  // the song back to a plain player (same spot, same play/pause), so nothing changes when you don't use it.
+  var eqCtx = null, eqPre = null, eqFilters = [], eqSrc = null;
+  function dbToGain(db) { return Math.pow(10, db / 20); }
+  function eqBuild() {
+    if (eqCtx) return true;
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    try {
+      eqCtx = new AC();
+      eqPre = eqCtx.createGain();
+      var last = eqPre;
+      eqFilters = EQ_BANDS.map(function (f, i) {
+        var n = eqCtx.createBiquadFilter();
+        n.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
+        n.frequency.value = f; n.Q.value = 1.1; n.gain.value = 0;
+        last.connect(n); last = n; return n;
+      });
+      last.connect(eqCtx.destination);
+      return true;
+    } catch (e) { eqCtx = null; eqFilters = []; return false; }
+  }
+  function eqApply() {
+    if (!eqCtx) return;
+    var g = M.eq.gains, top = 0;
+    eqFilters.forEach(function (n, i) { var v = M.eq.on ? g[i] : 0; if (v > top) top = v; try { n.gain.setTargetAtTime(v, eqCtx.currentTime, 0.02); } catch (e) { n.gain.value = v; } });
+    var pre = dbToGain(-top * 0.75); // a little headroom so boosts don't distort
+    try { eqPre.gain.setTargetAtTime(pre, eqCtx.currentTime, 0.02); } catch (e) { eqPre.gain.value = pre; }
+  }
+  function eqWake() { if (eqCtx && eqSrc && eqCtx.state !== "running") { try { var p = eqCtx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} } }
+  function eqConnect() { // call from a tap, so the browser lets the sound start
+    if (eqSrc) { eqApply(); eqWake(); return true; }
+    if (!eqBuild()) return false;
+    try { eqSrc = eqCtx.createMediaElementSource(audio); eqSrc.connect(eqPre); }
+    catch (e) { eqSrc = null; return false; }
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    eqApply(); eqWake(); return true;
+  }
+  function eqDisconnect() {
+    if (!eqSrc) return;
+    try { eqSrc.disconnect(); } catch (e) {}
+    eqSrc = null;
+    // An audio player that has been routed through Web Audio can't go back, so swap in a fresh one.
+    var old = audio, at = old.currentTime || 0, wasPlaying = !old.paused && old.src !== SILENT, src = curUrl;
+    var a = new Audio(); a.preload = "auto";
+    bindAudio(old, false); try { old.pause(); } catch (e) {} old.removeAttribute("src"); try { old.load(); } catch (e) {}
+    audio = a; bindAudio(a, true);
+    if (src) {
+      var seek = function () { a.removeEventListener("loadedmetadata", seek); try { a.currentTime = at; } catch (e) {} paintTime(); };
+      a.addEventListener("loadedmetadata", seek);
+      a.src = src;
+      if (wasPlaying) { var p = a.play(); if (p && p.catch) p.catch(function () { M.playing = false; paintNow(); }); }
+      else { M.playing = false; }
+    }
+    try { if (eqCtx && eqCtx.suspend) eqCtx.suspend().catch(function () {}); } catch (e) {}
+    paintNow();
+  }
+  function eqSetOn(on) {
+    if (on) {
+      if (!eqConnect()) { M.eq.on = false; savePrefs(); toast("This browser can't run the equalizer"); render(); return; }
+      M.eq.on = true; eqApply();
+    } else { M.eq.on = false; eqApply(); eqDisconnect(); }
+    savePrefs(); render();
+  }
+  function eqPreset(id) {
+    var p = EQ_PRESETS.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    M.eq.preset = id; M.eq.gains = p.g.slice();
+    if (!M.eq.on) { eqSetOn(true); return; }
+    eqApply(); savePrefs(); render();
+  }
+  function eqPresetName() {
+    if (!M.eq.on) return "Off";
+    var p = EQ_PRESETS.filter(function (x) { return x.id === M.eq.preset; })[0];
+    return p ? p.name : "Custom";
+  }
+  function bandLabel(f) { return f >= 1000 ? (f / 1000) + "k" : String(f); }
+  function dbText(v) { return (v > 0 ? "+" : "") + v + " dB"; }
 
   // ---------- drawing ----------
   function t(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); }
@@ -240,8 +338,23 @@
       return '<div class="mu-row off"><span class="mu-main"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(x.t || "Song") + "</b><small>Not on this device. Import it here to play.</small></span></span>" + tools + "</div>";
     }).join("") + "</div>";
   }
+  function eqSheetHTML() {
+    var e = M.eq, custom = !EQ_PRESETS.some(function (x) { return x.id === e.preset; });
+    return '<div class="mu-scrim mu-eqscrim" data-u="closesheet"></div><div class="mu-sheet mu-eqsheet' + (e.on ? "" : " off") + '" role="dialog" aria-label="Equalizer">' +
+      '<div class="mu-eqhead"><b class="mu-sh-title">Equalizer</b><label class="mu-switch"><input type="checkbox" id="muEqOn"' + (e.on ? " checked" : "") + '><span></span><em>' + (e.on ? "On" : "Off") + "</em></label></div>" +
+      '<div class="mu-sh-lbl">Presets</div><div class="mu-eqchips" id="muEqChips">' +
+      EQ_PRESETS.map(function (p) { return '<button type="button" class="mu-eqchip' + (e.on && e.preset === p.id ? " on" : "") + '" data-u="eqpreset" data-id="' + p.id + '">' + esc(p.name) + "</button>"; }).join("") +
+      '<span class="mu-eqchip ghost' + (e.on && custom ? " on" : "") + '" id="muEqCustom">Custom</span></div>' +
+      '<div class="mu-sh-lbl">Bands</div><div class="mu-eqbands">' +
+      EQ_BANDS.map(function (f, i) {
+        return '<div class="mu-eqrow"><span class="mu-eqhz">' + bandLabel(f) + ' Hz</span><input type="range" class="mu-eq-sl" data-b="' + i + '" min="-12" max="12" step="1" value="' + e.gains[i] + '" aria-label="' + bandLabel(f) + ' hertz"' + (e.on ? "" : " disabled") + '><span class="mu-eqdb" id="muEqDb' + i + '">' + dbText(e.gains[i]) + "</span></div>";
+      }).join("") + "</div>" +
+      '<div class="mu-used">' + (e.on ? "Saved on this device." : "Turn it on to shape the sound. Your settings are saved on this device.") + "</div>" +
+      '<div class="mu-plbtns"><button type="button" class="btn sm" data-u="eqreset">Reset to Flat</button><button type="button" class="btn primary sm" data-u="closesheet">Done</button></div></div>';
+  }
   function sheetHTML() {
     if (!M.sheet) return "";
+    if (M.sheet.type === "eq") return eqSheetHTML();
     if (M.sheet.type === "song") {
       var s = byKey(M.sheet.k); if (!s) return "";
       var lists = H().playlists();
@@ -280,6 +393,7 @@
       '<button type="button" class="mu-btn huge" data-u="toggle" id="muBigPlay" aria-label="Play or pause">' + (M.playing ? "&#10074;&#10074;" : "&#9654;") + "</button>" +
       '<button type="button" class="mu-btn big" data-u="next" aria-label="Next">&#9197;</button>' +
       '<button type="button" class="mu-btn sm' + (M.repeat !== "off" ? " on" : "") + '" data-u="repeat" aria-label="Repeat">' + (M.repeat === "one" ? "&#128258;" : "&#128257;") + "</button></div>" +
+      '<button type="button" class="mu-eqbtn' + (M.eq.on ? " on" : "") + '" data-u="eq" aria-label="Equalizer"><span class="mu-eqic" aria-hidden="true"><i></i><i></i><i></i></span>Equalizer<small>' + esc(eqPresetName()) + "</small></button>" +
       '<div class="mu-used">' + esc(M.repeat === "one" ? "Repeating this song" : M.repeat === "all" ? "Repeating all" : "") + (M.shuffle ? (M.repeat !== "off" ? " \u00b7 " : "") + "Shuffle on" : "") + "</div></div>";
   }
   function render() {
@@ -361,6 +475,9 @@
     if (u === "prev") { prev(); return; }
     if (u === "shuffle") { setShuffle(!M.shuffle); return; }
     if (u === "repeat") { cycleRepeat(); return; }
+    if (u === "eq") { M.sheet = { type: "eq" }; render(); return; }
+    if (u === "eqpreset") { eqPreset(b.dataset.id); return; }
+    if (u === "eqreset") { eqPreset("flat"); return; }
     if (u === "openfull") { M.full = true; render(); return; }
     if (u === "closefull") { M.full = false; render(); return; }
   }
@@ -371,7 +488,18 @@
     root.addEventListener("input", function (e) {
       if (e.target.id === "muSearch") { M.q = e.target.value; render(); }
       if (e.target.id === "muSeek") { M.seeking = true; var c = $("muCurT"); if (c) c.textContent = t(+e.target.value); }
+      if (e.target.classList && e.target.classList.contains("mu-eq-sl")) {
+        var bi = +e.target.dataset.b, v = Math.max(-12, Math.min(12, Math.round(+e.target.value || 0)));
+        M.eq.gains[bi] = v; M.eq.preset = "custom"; eqApply();
+        var lbl = $("muEqDb" + bi); if (lbl) lbl.textContent = dbText(v);
+        var chips = document.querySelectorAll("#muEqChips .mu-eqchip"); for (var ci = 0; ci < chips.length; ci++) chips[ci].classList.toggle("on", chips[ci].id === "muEqCustom");
+      }
     });
+    root.addEventListener("change", function (e) {
+      if (e.target.id === "muEqOn") { eqSetOn(e.target.checked); return; }
+      if (e.target.classList && e.target.classList.contains("mu-eq-sl")) savePrefs();
+    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && M.eq.on && !audio.paused) eqWake(); });
     root.addEventListener("change", function (e) { if (e.target.id === "muSeek") { audio.currentTime = +e.target.value; M.seeking = false; } });
     root.addEventListener("submit", function (e) {
       var f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault();
@@ -386,13 +514,13 @@
     show: function () { if (!M.loaded) loadSongs(); else render(); },
     refresh: function () {
       var v = $("view-music"); if (!v || v.hidden) return;
-      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek")) return;
-      if (M.sheet && M.sheet.type === "add") return;
+      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek" || (a.classList && a.classList.contains("mu-eq-sl")))) return;
+      if (M.sheet && (M.sheet.type === "add" || M.sheet.type === "eq")) return;
       render();
     },
     escape: function () { if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
     busy: function () { return !!M.busy || (!!M.cur && !audio.paused); },
-    _m: M, _audio: audio, _import: importFiles, _ready: function () { return db(); }
+    _m: M, get _audio() { return audio; }, _eq: function () { return { ctx: eqCtx ? eqCtx.state : null, routed: !!eqSrc, filters: eqFilters.map(function (n) { return n.gain.value; }) }; }, _import: importFiles, _ready: function () { return db(); }
   };
   if ($("musicRoot")) init(); else document.addEventListener("DOMContentLoaded", init);
 })();

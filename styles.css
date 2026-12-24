@@ -658,6 +658,36 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 .mu-picks{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow-y:auto}
 .mu-pick{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px;font-size:15px;border-bottom:1px solid var(--line)}
 .mu-pick input{width:22px;height:22px;accent-color:#E11D48;flex:none}
+.mu-eqbtn{display:flex;align-items:center;gap:9px;min-height:40px;padding:0 16px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);font-size:14.5px;font-weight:700;color:var(--text)}
+.mu-eqbtn small{font-size:13px;font-weight:600;color:var(--muted)}
+.mu-eqbtn.on{border-color:rgba(251,113,133,.55);background:rgba(251,113,133,.12)}
+.mu-eqbtn.on small{color:#FB7185}
+.mu-eqic{display:flex;align-items:flex-end;gap:2px;height:14px}
+.mu-eqic i{display:block;width:3px;border-radius:2px;background:var(--muted)}
+.mu-eqic i:nth-child(1){height:8px}.mu-eqic i:nth-child(2){height:14px}.mu-eqic i:nth-child(3){height:10px}
+.mu-eqbtn.on .mu-eqic i{background:#FB7185}
+.mu-eqscrim{z-index:95}
+.mu-sheet.mu-eqsheet{z-index:96;gap:10px}
+.mu-eqhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mu-switch{display:flex;align-items:center;gap:8px;cursor:pointer}
+.mu-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.mu-switch span{position:relative;width:50px;height:30px;border-radius:999px;background:var(--line2);transition:background .2s}
+.mu-switch span::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
+.mu-switch input:checked+span{background:#E11D48}
+.mu-switch input:checked+span::after{transform:translateX(20px)}
+.mu-switch input:focus-visible+span{outline:2px solid #FB7185;outline-offset:2px}
+.mu-switch em{font-style:normal;font-size:14px;font-weight:700;color:var(--muted);min-width:26px}
+.mu-eqchips{display:flex;flex-wrap:wrap;gap:6px}
+.mu-eqchip{min-height:34px;padding:0 13px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);font-size:13.5px;font-weight:600;color:var(--muted2);display:inline-flex;align-items:center}
+.mu-eqchip.on{background:#E11D48;border-color:#E11D48;color:#fff}
+.mu-eqchip.ghost{display:none}
+.mu-eqchip.ghost.on{display:inline-flex}
+.mu-eqbands{display:flex;flex-direction:column;gap:2px;background:var(--panel2);border-radius:14px;padding:6px 12px}
+.mu-eqrow{display:flex;align-items:center;gap:10px;min-height:40px}
+.mu-eqhz{width:58px;flex:none;font-size:13px;font-weight:700;color:var(--muted2);font-variant-numeric:tabular-nums}
+.mu-eq-sl{flex:1;min-width:0;accent-color:#FB7185;height:28px}
+.mu-eqdb{width:50px;flex:none;text-align:right;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mu-eqsheet.off .mu-eqbands{opacity:.45}
 .mu-pick small{color:var(--muted)}
 
 /* ---------- Laptop / desktop layout (wide screens only; phones stay the same) ---------- */
