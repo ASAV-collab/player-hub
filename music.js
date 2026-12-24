@@ -302,7 +302,7 @@
   }
   function routeWake() { if (eqCtx && eqSrcOf(audio) && eqCtx.state !== "running") { try { var p = eqCtx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} } }
   function otherDeck() {
-    if (!other) { other = new Audio(); other.preload = "auto"; }
+    if (!other) { other = new Audio(); other.preload = "auto"; bindAudio(other, true); } // its events count once it becomes the deck you hear
     return other;
   }
   function routeOn() { // call from a tap, so the browser lets the sound start
@@ -313,7 +313,7 @@
   }
   function routeOff() {
     endMix(true);
-    if (other) { try { other.pause(); } catch (e) {} other.removeAttribute("src"); other = null; }
+    if (other) { bindAudio(other, false); try { other.pause(); } catch (e) {} other.removeAttribute("src"); other = null; }
     if (otherUrl) { try { URL.revokeObjectURL(otherUrl); } catch (e) {} otherUrl = null; }
     if (!audio._src) return;
     try { audio._src.disconnect(); } catch (e) {}
