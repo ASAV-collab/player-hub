@@ -205,9 +205,9 @@ main{padding-bottom:40px}
     <p class="sub">Your workout totals from Daily Task, plus water and vitamins.</p>
     <div class="stats">
       <div class="stat wt"><b id="sW">&mdash;</b><span>your weight</span></div>
-      <div class="stat"><b id="sPU">0</b><span>push-ups today</span></div>
-      <div class="stat"><b id="sMC">0</b><span>min mountain climbers today</span></div>
-      <div class="stat"><b id="sCal">&mdash;</b><span>calories today (est.)</span></div>
+      <div class="stat"><b id="sPU">0</b><span>push-ups, all time</span></div>
+      <div class="stat"><b id="sMC">0</b><span>min mountain climbers, all time</span></div>
+      <div class="stat"><b id="sCal">&mdash;</b><span>calories burned, all time (est.)</span></div>
     </div>
   </div>
 </header>
@@ -399,9 +399,10 @@ const pct = (v, g) => Math.max(0, Math.min(100, g ? v / g * 100 : 0)) + '%';
 function render() {
   const k = dayKey(dayOff), d = S.days[k] || {}, W = workouts(), today = dayKey(0), wt = W[today] || {};
   // header stats (always today)
-  $('sPU').textContent = fmt(wt.pu || 0);
-  $('sMC').textContent = fmt(wt.mc || 0, 1);
-  $('sCal').innerHTML = kg() ? fmt(calsOf(wt)) : '<small>add weight</small>';
+  const allT = {}; for (const kk in W) for (const e in W[kk]) allT[e] = (allT[e] || 0) + W[kk][e];
+  $('sPU').textContent = fmt(allT.pu || 0);
+  $('sMC').textContent = fmt(allT.mc || 0, 1);
+  $('sCal').innerHTML = kg() ? fmt(calsOf(allT)) : '<small>add weight below</small>';
   let streak = 0, o = (hasLog(today) || W[today]) ? 0 : -1;
   while (hasLog(dayKey(o)) || W[dayKey(o)]) { streak++; o--; }
   $('sW').innerHTML = +S.me.w > 0 ? fmt(S.me.w, 1) + ' <small>' + esc(S.me.wUnit) + '</small>' : '<small>add weight below</small>';
