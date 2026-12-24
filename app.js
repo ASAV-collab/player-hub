@@ -164,6 +164,44 @@
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2600);
   }
 
+  // ---------- app sounds: a soft blip on hover, a click when an app is opened (device setting, on by default) ----------
+  var UI_SOUND_KEY = "player_hub_ui_sound", uiCtx = null, uiLastHover = 0;
+  function uiSoundOn() { try { return localStorage.getItem(UI_SOUND_KEY) !== "off"; } catch (e) { return true; } }
+  function setUiSound(on) { try { localStorage.setItem(UI_SOUND_KEY, on ? "on" : "off"); } catch (e) {} }
+  function uiAudio() {
+    if (uiCtx) { if (uiCtx.state === "suspended") uiCtx.resume().catch(function () {}); return uiCtx; }
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    try { uiCtx = new AC(); } catch (e) { uiCtx = null; }
+    return uiCtx;
+  }
+  // browsers only allow sound after the first tap, click or key press on the page
+  ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { if (uiSoundOn()) uiAudio(); }, { capture: true, passive: true }); });
+  function uiTone(type, f0, f1, dur, vol, delay) {
+    var c = uiCtx; if (!c || c.state !== "running") return;
+    var t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function hoverSound() {
+    if (!uiSoundOn() || !uiCtx) return;
+    var now = Date.now(); if (now - uiLastHover < 70) return; uiLastHover = now;
+    uiTone("sine", 1250, 1650, 0.07, 0.035); uiTone("sine", 2500, 3300, 0.05, 0.012); // soft high "ping" with a little shimmer
+  }
+  function clickSound() {
+    if (!uiSoundOn() || !uiAudio()) return;
+    uiTone("triangle", 620, 240, 0.09, 0.11); uiTone("sine", 1500, 900, 0.05, 0.04); // short "blip" with a bright top
+  }
+  function isAppTile(el) { var a = el && el.closest ? el.closest(".app") : null; return a && a.closest("#homeGrid, #folderGrid") ? a : null; }
+  document.addEventListener("pointerover", function (e) {
+    if (e.pointerType === "touch" || homeDraggingNow()) return;
+    var a = isAppTile(e.target); if (!a) return;
+    if (e.relatedTarget && a.contains(e.relatedTarget)) return; // still on the same app
+    hoverSound();
+  });
+  document.addEventListener("click", function (e) { if (isAppTile(e.target) && !homeDraggingNow()) clickSound(); }, true);
+  function homeDraggingNow() { try { return !!homeDragging; } catch (e) { return false; } }
+
   // ---------- theme ----------
   function applyTheme() {
     var t = themeOf(state.theme), root = document.documentElement, before = root.getAttribute("data-icons");
@@ -947,6 +985,7 @@
       '<div class="set-lbl">Theme</div>' + themeGridHTML() +
       '<div class="setrow">' +
       '<button class="btn" id="sNotify" type="button">&#128276; Task Reminders: ' + (window.PlayerHubNotify && window.PlayerHubNotify.isOn() ? "On" : "Off") + "</button>" +
+      '<button class="btn" id="sUiSound" type="button">' + (uiSoundOn() ? "&#128266; App Sounds: On" : "&#128263; App Sounds: Off") + "</button>" +
       '<button class="btn" id="sExport" type="button">&#11015;&#65039; Export Backup (JSON)</button>' +
       '<button class="btn" id="sImport" type="button">&#11014;&#65039; Import Backup (JSON)</button>' +
       '<input id="sFile" type="file" accept="application/json,.json" hidden>' +
@@ -955,6 +994,10 @@
       '<div id="sResetAsk" hidden><p class="modalsub" style="margin-top:10px">This deletes all banks, tasks, goals, and notes on this device. Export a backup first if you want to keep them.</p><div class="m-actions"><button class="btn" id="sResetNo" type="button">Cancel</button><button class="btn danger-solid" id="sResetYes" type="button">Yes, Reset Everything</button></div></div></div>' +
       '<p class="modalsub" style="margin-top:12px">Everything is saved privately on this device only.</p>', function (m) {
       wireThemeGrid(m);
+      m.querySelector("#sUiSound").onclick = function () {
+        var on = !uiSoundOn(); setUiSound(on); this.innerHTML = on ? "&#128266; App Sounds: On" : "&#128263; App Sounds: Off";
+        if (on) { uiAudio(); clickSound(); }
+      };
       m.querySelector("#sNotify").onclick = function () { if (window.PlayerHubNotify) window.PlayerHubNotify.openSettings(); };
       m.querySelector("#sExport").onclick = function () {
         var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
