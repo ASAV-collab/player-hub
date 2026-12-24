@@ -164,43 +164,21 @@
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2600);
   }
 
-  // ---------- app sounds: a soft blip on hover, a click when an app is opened (device setting, on by default) ----------
-  var UI_SOUND_KEY = "player_hub_ui_sound", uiCtx = null, uiLastHover = 0;
-  function uiSoundOn() { try { return localStorage.getItem(UI_SOUND_KEY) !== "off"; } catch (e) { return true; } }
-  function setUiSound(on) { try { localStorage.setItem(UI_SOUND_KEY, on ? "on" : "off"); } catch (e) {} }
-  function uiAudio() {
-    if (uiCtx) { if (uiCtx.state === "suspended") uiCtx.resume().catch(function () {}); return uiCtx; }
-    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    try { uiCtx = new AC(); } catch (e) { uiCtx = null; }
-    return uiCtx;
-  }
-  // browsers only allow sound after the first tap, click or key press on the page
-  ["pointerdown", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { if (uiSoundOn()) uiAudio(); }, { capture: true, passive: true }); });
-  function uiTone(type, f0, f1, dur, vol, delay) {
-    var c = uiCtx; if (!c || c.state !== "running") return;
-    var t = c.currentTime + (delay || 0), o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
-  }
-  function hoverSound() {
-    if (!uiSoundOn() || !uiCtx) return;
-    var now = Date.now(); if (now - uiLastHover < 70) return; uiLastHover = now;
-    uiTone("sine", 1250, 1650, 0.07, 0.035); uiTone("sine", 2500, 3300, 0.05, 0.012); // soft high "ping" with a little shimmer
-  }
-  function clickSound() {
-    if (!uiSoundOn() || !uiAudio()) return;
-    uiTone("triangle", 620, 240, 0.09, 0.11); uiTone("sine", 1500, 900, 0.05, 0.04); // short "blip" with a bright top
-  }
-  function isAppTile(el) { var a = el && el.closest ? el.closest(".app") : null; return a && a.closest("#homeGrid, #folderGrid") ? a : null; }
+  // ---------- app sounds: the click on everything lives in ui-sound.js; the hover ping on apps is wired here ----------
+  var UIS = window.PlayerHubUiSound || { on: function () { return false; }, set: function () {}, click: function () {}, hover: function () {}, unlock: function () {} };
+  function uiSoundOn() { return UIS.on(); }
+  function setUiSound(on) { UIS.set(on); }
+  function uiAudio() { return UIS.unlock(); }
+  function clickSound() { UIS.click(); }
+  function homeDraggingNow() { try { return !!homeDragging; } catch (e) { return false; } }
+  UIS.mute = homeDraggingNow; // no click when an app drag ends
   document.addEventListener("pointerover", function (e) {
     if (e.pointerType === "touch" || homeDraggingNow()) return;
-    var a = isAppTile(e.target); if (!a) return;
+    var a = e.target && e.target.closest ? e.target.closest(".app") : null;
+    if (!a || !a.closest("#homeGrid, #folderGrid")) return;
     if (e.relatedTarget && a.contains(e.relatedTarget)) return; // still on the same app
-    hoverSound();
+    UIS.hover();
   });
-  document.addEventListener("click", function (e) { if (isAppTile(e.target) && !homeDraggingNow()) clickSound(); }, true);
-  function homeDraggingNow() { try { return !!homeDragging; } catch (e) { return false; } }
 
   // ---------- theme ----------
   function applyTheme() {
@@ -996,7 +974,7 @@
       wireThemeGrid(m);
       m.querySelector("#sUiSound").onclick = function () {
         var on = !uiSoundOn(); setUiSound(on); this.innerHTML = on ? "&#128266; App Sounds: On" : "&#128263; App Sounds: Off";
-        if (on) { uiAudio(); clickSound(); }
+        if (on) uiAudio();
       };
       m.querySelector("#sNotify").onclick = function () { if (window.PlayerHubNotify) window.PlayerHubNotify.openSettings(); };
       m.querySelector("#sExport").onclick = function () {
