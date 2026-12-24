@@ -883,3 +883,5 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 .other-days .fempty{margin:2px 0 6px}
 .headbtns{flex-wrap:wrap;justify-content:flex-end}
 .day-add{display:block;width:100%;margin:8px 0 2px;min-height:40px}
+/* Points tracker app icon */
+.ic-points{background:linear-gradient(180deg,#FCD34D,#D97706);--tint:#F5C542}

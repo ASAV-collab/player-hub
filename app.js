@@ -1650,6 +1650,7 @@
         return;
       }
       var go = b.dataset.go;
+      if (go === "points") { location.href = "points/"; return; }
       if (go === "settings") { settingsModal(); return; }
       showTab(go);
     });
@@ -1687,7 +1688,9 @@
       var b = e.target.closest(".app[data-key]") || (tapEl && g.contains(tapEl) ? tapEl : null); tapEl = null; if (!b) return;
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
-      var go = b.dataset.go; closeFolder();
+      var go = b.dataset.go;
+      if (go === "points") { location.href = "points/"; return; }
+      closeFolder();
       if (go === "settings") settingsModal(); else showTab(go);
     });
   })();
