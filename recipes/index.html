@@ -176,6 +176,18 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
 .ask{flex:1 1 100%;font-weight:600}
 .vwrap .dbtns{margin-top:18px}
 textarea{resize:vertical}
+.ingrows{display:grid;gap:6px;margin-top:4px}
+.ingrow{display:grid;grid-template-columns:4.6em 5.2em minmax(0,1fr) 40px;gap:6px;align-items:center}
+.ingrow input,.ingrow select{min-height:42px;padding:8px}
+.ingrow select{font:15px var(--f);color:var(--ink);background:#070A18;border:1px solid var(--line);border-radius:10px}
+.irm{min-height:40px;min-width:40px;padding:0;border-color:transparent;background:transparent;color:var(--soft);font-size:20px}
+.addrow{margin-top:6px;justify-self:start;font-size:14px;min-height:40px}
+.checks{list-style:none;padding-inline-start:0!important}
+.checks label{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.checks input{appearance:none;width:24px;height:24px;flex:none;border:2px solid rgba(125,211,252,.35);border-radius:7px;background:#070A18;display:grid;place-content:center;margin:0;padding:0;min-height:0;cursor:pointer}
+.checks input:checked{background:var(--done);border-color:var(--done)}
+.checks input:checked::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.checks input:checked+span{color:var(--soft);text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -197,7 +209,7 @@ textarea{resize:vertical}
 <dialog id="dlgView">
   <div class="vwrap">
     <h3 id="vName"></h3><p class="vcat" id="vCat"></p>
-    <h4>Ingredients</h4><ul id="vIng"></ul>
+    <h4>Ingredients</h4><ul id="vIng" class="checks"></ul>
     <h4>Steps</h4><ol id="vSteps"></ol>
     <div class="dbtns" id="vBtns"></div>
   </div>
@@ -208,7 +220,7 @@ textarea{resize:vertical}
     <h3 id="eTitle">Add recipe</h3>
     <label class="field">Name<input id="fName" autocomplete="off" maxlength="80"></label>
     <fieldset class="field cats"><legend>Meal</legend><div class="catrow" id="fCat"></div></fieldset>
-    <label class="field">Ingredients <small>One per line</small><textarea id="fIng" rows="6"></textarea></label>
+    <div class="field">Ingredients<div id="fIngRows" class="ingrows"></div><button type="button" id="fAddIng" class="addrow">+ Add ingredient</button></div>
     <label class="field">Steps <small>One per line</small><textarea id="fSteps" rows="7"></textarea></label>
     <p class="err" id="fErr"></p>
     <div class="dbtns"><button type="button" id="fCancel">Cancel</button><button type="submit" class="primary" id="fSave">Save</button></div>
@@ -273,14 +285,23 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 let R = [], editId = null, viewId = null, askDel = false, tab = 'all', pickCat = 'breakfast';
-const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks'], ['desserts', 'Desserts'], ['bakery', 'Bakery']];
+const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks'], ['desserts', 'Desserts']];
+const UNITS = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'kg', 'ml', 'l', 'pinch', 'clove', 'slice', 'can', 'piece'];
+const ingText = x => typeof x === 'string' ? x : [x.amt, x.unit, x.name].filter(Boolean).join(' ');
+const ingName = x => typeof x === 'string' ? x : x.name || '';
+function ingRow(x) {
+  x = typeof x === 'string' ? { amt: '', unit: '', name: x } : (x || { amt: '', unit: '', name: '' });
+  const custom = x.unit && !UNITS.includes(x.unit);
+  const opts = (custom ? [x.unit, ...UNITS] : UNITS).map(u => `<option value="${esc(u)}"${u === (x.unit || '') ? ' selected' : ''}>${u ? esc(u) : 'unit'}</option>`).join('');
+  return `<div class="ingrow"><input class="iamt" inputmode="decimal" autocomplete="off" placeholder="Amount" aria-label="Amount" value="${esc(x.amt || '')}"><select class="iunit" aria-label="Unit">${opts}</select><input class="iname" autocomplete="off" placeholder="Ingredient" aria-label="Ingredient" value="${esc(x.name || '')}"><button type="button" class="irm" aria-label="Remove this ingredient">&times;</button></div>`;
+}
 const catName = c => (CATS.find(x => x[0] === c) || [, ''])[1];
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY) || '[]'); R = Array.isArray(d) ? d.filter(r => r && typeof r.name === 'string') : []; } catch (e) { R = []; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) {} }
 function render() {
   const q = $('search').value.trim().toLowerCase();
   $('tabs').innerHTML = [['all', 'All'], ...CATS].map(([id, n]) => `<button type="button" data-tab="${id}" aria-pressed="${tab === id}">${n}<span>${id === 'all' ? R.length : R.filter(r => r.cat === id).length}</span></button>`).join('');
-  const list = R.filter(r => tab === 'all' || r.cat === tab).filter(r => !q || r.name.toLowerCase().includes(q) || (r.ing || []).join(' ').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const list = R.filter(r => tab === 'all' || r.cat === tab).filter(r => !q || r.name.toLowerCase().includes(q) || (r.ing || []).map(ingName).join(' ').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   $('count').textContent = R.length ? `${R.length} recipe${R.length === 1 ? '' : 's'}, saved on this device.` : 'Your own recipes, saved on this device.';
   $('search').hidden = R.length < 4;
   $('list').innerHTML = list.length ? list.map(r => `<button type="button" class="card rc" data-open="${esc(r.id)}"><span class="cname">${esc(r.name)}</span><span class="rmeta">${tab === 'all' && r.cat ? esc(catName(r.cat)) + ' · ' : ''}${(r.ing || []).length} ingredient${(r.ing || []).length === 1 ? '' : 's'} · ${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}</span></button>`).join('')
@@ -290,7 +311,7 @@ function openView(id) {
   const r = R.find(x => x.id === id); if (!r) return;
   viewId = id; askDel = false;
   $('vName').textContent = r.name; $('vCat').textContent = catName(r.cat);
-  $('vIng').innerHTML = (r.ing || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li class="soft">None added</li>';
+  $('vIng').innerHTML = (r.ing || []).map((x, i) => `<li><label><input type="checkbox"><span>${esc(ingText(x))}</span></label></li>`).join('') || '<li class="soft">None added</li>';
   $('vSteps').innerHTML = (r.steps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li class="soft">None added</li>';
   btns(); if (!$('dlgView').open) $('dlgView').showModal();
 }
@@ -305,7 +326,7 @@ $('fCat') && document.addEventListener('click', e => { const b = e.target.closes
 function openEdit(r) {
   editId = r ? r.id : null;
   $('eTitle').textContent = r ? 'Edit recipe' : 'Add recipe';
-  $('fName').value = r ? r.name : ''; $('fIng').value = r ? (r.ing || []).join('\n') : ''; $('fSteps').value = r ? (r.steps || []).join('\n') : '';
+  $('fName').value = r ? r.name : ''; $('fIngRows').innerHTML = (r && (r.ing || []).length ? r.ing : [null, null, null]).map(ingRow).join(''); $('fSteps').value = r ? (r.steps || []).join('\n') : '';
   pickCat = r && r.cat ? r.cat : (tab !== 'all' ? tab : 'breakfast'); cats();
   $('fErr').textContent = ''; $('dlgEdit').showModal(); $('fName').focus();
 }
@@ -319,11 +340,14 @@ $('vBtns').addEventListener('click', e => {
   else if (v === 'yes') { R = R.filter(x => x.id !== viewId); save(); $('dlgView').close(); render(); }
 });
 $('addBtn').addEventListener('click', () => openEdit(null));
+$('fAddIng').addEventListener('click', () => { $('fIngRows').insertAdjacentHTML('beforeend', ingRow(null)); const n = $('fIngRows').querySelectorAll('.iname'); n[n.length - 1].focus(); });
+$('fIngRows').addEventListener('click', e => { const b = e.target.closest('.irm'); if (b) b.closest('.ingrow').remove(); });
+$('fIngRows').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('iname')) { e.preventDefault(); $('fAddIng').click(); } });
 $('fCancel').addEventListener('click', () => $('dlgEdit').close());
 $('form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('fName').value.trim(); if (!name) { $('fErr').textContent = 'Type a name for the recipe.'; return; }
-  const rec = { name: name.slice(0, 80), ing: lines($('fIng').value), steps: lines($('fSteps').value), cat: pickCat };
+  const rec = { name: name.slice(0, 80), ing: [...$('fIngRows').querySelectorAll('.ingrow')].map(row => ({ amt: row.querySelector('.iamt').value.trim().slice(0, 20), unit: row.querySelector('.iunit').value, name: row.querySelector('.iname').value.trim().slice(0, 80) })).filter(x => x.name), steps: lines($('fSteps').value), cat: pickCat };
   if (editId) { const r = R.find(x => x.id === editId); if (r) Object.assign(r, rec); }
   else R.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, rec));
   save(); $('dlgEdit').close(); render(); if (editId) openView(editId);
