@@ -1650,7 +1650,7 @@
         return;
       }
       var go = b.dataset.go;
-      if (go === "points" || go === "health") { location.href = go + "/"; return; }
+      if (go === "points" || go === "health" || go === "recipes") { location.href = go + "/"; return; }
       if (go === "settings") { settingsModal(); return; }
       showTab(go);
     });
@@ -1689,7 +1689,7 @@
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
       var go = b.dataset.go;
-      if (go === "points" || go === "health") { location.href = go + "/"; return; }
+      if (go === "points" || go === "health" || go === "recipes") { location.href = go + "/"; return; }
       closeFolder();
       if (go === "settings") settingsModal(); else showTab(go);
     });

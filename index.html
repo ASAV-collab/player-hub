@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/png" href="favicon.png?v=2">
 <link rel="manifest" href="manifest.json?v=2">
-<link rel="stylesheet" href="styles.css?v=39">
+<link rel="stylesheet" href="styles.css?v=40">
 <script>(function(){var r=document.documentElement,I={space:"glass",nebula:"neon",eclipse:"dark",dark:"classic",light:"classic"},C={space:"#04050D",nebula:"#08040F",eclipse:"#000000",dark:"#0B0F17",light:"#F2F4F8"},t="space";try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}")||{};if(I[s.theme]&&!(s.theme==="dark"&&s.themeV!==2))t=s.theme;}catch(e){}r.setAttribute("data-theme",t);r.setAttribute("data-icons",I[t]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",C[t]);})();</script>
 </head>
 <body>
@@ -51,6 +51,7 @@
       <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
       <button class="app" type="button" data-go="points"><span class="app-ic ic-points">&#127942;</span><span class="app-nm">Points</span></button>
       <button class="app" type="button" data-go="health"><span class="app-ic ic-health">&#10084;&#65039;</span><span class="app-nm">Health</span></button>
+      <button class="app" type="button" data-go="recipes"><span class="app-ic ic-recipes">&#127859;</span><span class="app-nm">Recipes</span></button>
       <button class="app" type="button" data-go="settings"><span class="app-ic ic-set">&#9881;&#65039;</span><span class="app-nm">Settings</span></button>
     </div>
   </section>
@@ -306,7 +307,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
 <script src="stars.js?v=2"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 <script src="sync.js?v=12"></script>
 <script src="games.js?v=6"></script>
 <script src="friends.js?v=9"></script>

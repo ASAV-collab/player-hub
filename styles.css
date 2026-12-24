@@ -886,3 +886,4 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 /* Points tracker app icon */
 .ic-points{background:linear-gradient(180deg,#FCD34D,#D97706);--tint:#F5C542}
 .ic-health{background:linear-gradient(180deg,#FB7185,#E11D48);--tint:#F43F5E}
+.ic-recipes{background:linear-gradient(180deg,#FDBA74,#EA580C);--tint:#F97316}
