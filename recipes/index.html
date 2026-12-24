@@ -162,6 +162,7 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
 .tabs button[aria-pressed=true],.catrow button[aria-pressed=true]{background:var(--hd);color:#fff;box-shadow:0 0 14px rgba(79,124,255,.45)}
 .cats{border:0;padding:0;margin:0}.cats legend{padding:0;margin-bottom:4px}
 .catrow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.catrow button{min-height:42px;font-size:14px;padding:0 6px}
 .vcat{margin:0 0 4px;color:var(--soft);font-size:14px;font-weight:600}
 .rc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;width:100%;min-height:64px;color:var(--ink);font:inherit;cursor:pointer}
 .rmeta{font-size:13px;color:var(--soft)}
@@ -272,7 +273,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 let R = [], editId = null, viewId = null, askDel = false, tab = 'all', pickCat = 'breakfast';
-const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner']];
+const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks'], ['desserts', 'Desserts'], ['bakery', 'Bakery']];
 const catName = c => (CATS.find(x => x[0] === c) || [, ''])[1];
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY) || '[]'); R = Array.isArray(d) ? d.filter(r => r && typeof r.name === 'string') : []; } catch (e) { R = []; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) {} }
@@ -283,7 +284,7 @@ function render() {
   $('count').textContent = R.length ? `${R.length} recipe${R.length === 1 ? '' : 's'}, saved on this device.` : 'Your own recipes, saved on this device.';
   $('search').hidden = R.length < 4;
   $('list').innerHTML = list.length ? list.map(r => `<button type="button" class="card rc" data-open="${esc(r.id)}"><span class="cname">${esc(r.name)}</span><span class="rmeta">${tab === 'all' && r.cat ? esc(catName(r.cat)) + ' · ' : ''}${(r.ing || []).length} ingredient${(r.ing || []).length === 1 ? '' : 's'} · ${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}</span></button>`).join('')
-    : `<div class="panel empty">${R.length ? (tab !== 'all' && !q ? 'No ' + catName(tab).toLowerCase() + ' recipes yet.' : 'No recipes match.') : 'No recipes yet. Tap Add recipe to save your first one.'}</div>`;
+    : `<div class="panel empty">${R.length ? (tab !== 'all' && !q ? 'No recipes in ' + catName(tab) + ' yet.' : 'No recipes match.') : 'No recipes yet. Tap Add recipe to save your first one.'}</div>`;
 }
 function openView(id) {
   const r = R.find(x => x.id === id); if (!r) return;
