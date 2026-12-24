@@ -285,8 +285,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 let R = [], editId = null, viewId = null, askDel = false, tab = 'all', pickCat = 'breakfast';
-const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks'], ['desserts', 'Desserts']];
-const UNITS = ['', 'tsp', 'tbsp', 'cup', 'oz', 'lb', 'g', 'kg', 'ml', 'l', 'pinch', 'clove', 'slice', 'can', 'piece'];
+const CATS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks'], ['desserts', 'Desserts'], ['drinks', 'Drinks']];
+const UNITS = ['', 'tsp', 'tbsp', 'cup', 'oz', 'fl oz', 'lb', 'g', 'kg', 'ml', 'l', 'shot', 'pinch', 'clove', 'slice', 'can', 'piece'];
 const ingText = x => typeof x === 'string' ? x : [x.amt, x.unit, x.name].filter(Boolean).join(' ');
 const ingName = x => typeof x === 'string' ? x : x.name || '';
 function ingRow(x) {
