@@ -1027,3 +1027,9 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 }
 
 #musicRoot.has-mini .djt{margin-bottom:12px}
+
+/* DJ Load song picker: the sheet stays put, the song list scrolls (mouse wheel, trackpad, scrollbar, touch swipe) */
+.mu-sheet.djt-sheet{max-height:80vh;max-height:80dvh;overflow:hidden;overscroll-behavior:contain}
+.mu-sheet.djt-sheet .djt-picklist{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;outline:none}
+.mu-sheet.djt-sheet .mu-sh-title,.mu-sheet.djt-sheet .mu-sh-btn{flex:none}
+.mu-sheet.djt-sheet .djt-picklist .mu-main{touch-action:pan-y}

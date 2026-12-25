@@ -298,7 +298,7 @@
     if (!S.pick) return "";
     var songs = (window.PlayerHubMusic && window.PlayerHubMusic._m && window.PlayerHubMusic._m.songs) || [];
     return '<div class="mu-scrim" data-dj="closepick"></div><div class="mu-sheet djt-sheet" role="dialog" aria-label="Load a song on Deck ' + S.pick + '"><b class="mu-sh-title">Load on Deck ' + S.pick + '</b>' +
-      (songs.length ? '<div class="mu-list">' + songs.map(function (s) { return '<div class="mu-row"><button type="button" class="mu-main" data-dj="load" data-k="' + esc(s.id) + '"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(s.title) + '</b><small>' + esc(s.artist || "") + '</small></span></button></div>'; }).join("") + '</div>'
+      (songs.length ? '<div class="mu-list djt-picklist" tabindex="0" aria-label="Songs">' + songs.map(function (s) { return '<div class="mu-row"><button type="button" class="mu-main" data-dj="load" data-k="' + esc(s.id) + '"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(s.title) + '</b><small>' + esc(s.artist || "") + '</small></span></button></div>'; }).join("") + '</div>'
         : '<div class="mu-used">No songs yet. Import songs in Music, or tap Add on the deck.</div>') +
       '<button type="button" class="mu-sh-btn" data-dj="closepick">Cancel</button></div>';
   }
