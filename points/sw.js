@@ -1,6 +1,6 @@
 // Keeps the tracker working with no internet after the first visit.
-// Your data is never here: it lives in the browser's local storage on your device.
-const CACHE = 'points-tracker-v1';
+// Your data is never here: it lives in local storage and, when you're signed in, your Player Hub account.
+const CACHE = 'points-tracker-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

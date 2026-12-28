@@ -61,6 +61,22 @@ h2{font:800 22px/1.2 var(--f);margin:0}
 .daynav button{min-width:44px;padding:0}
 #dayLabel{font-weight:600;min-width:6.5em;text-align:center;font-size:15px}
 .daysum{color:var(--soft);font-size:14px;margin:0 0 6px}
+.weekrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.wday{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px 6px;border-radius:14px;border:1.5px solid rgba(125,211,252,.25);background:rgba(125,211,252,.05);cursor:pointer;text-align:center;font-size:13px;color:var(--soft)}
+.wday .wd{font-weight:700;color:var(--ink)}
+.wday input{appearance:none;width:34px;height:34px;border:2px solid rgba(125,211,252,.45);border-radius:10px;background:#070A18;display:grid;place-content:center;cursor:pointer;margin:0;padding:0;min-height:0}
+.wday input::after{content:"";width:16px;height:9px;border:solid #04050D;border-width:0 0 3.5px 3.5px;transform:rotate(-45deg) translate(1px,-2px);opacity:0}
+.wday.on{border-color:var(--done);background:rgba(52,211,153,.14);color:var(--done)}
+.wday.on input{background:var(--done);border-color:var(--done)}
+.wday.on input::after{opacity:1}
+.wday.today{box-shadow:0 0 0 2px rgba(245,197,66,.55)}
+.wday.future{opacity:.45;cursor:default}
+.wday.future input{cursor:default}
+.wday small{font-size:11px;line-height:1.2}
+.syncline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin:0 0 8px}
+.syncline i{width:9px;height:9px;border-radius:50%;background:var(--soft);flex:none}
+.syncline.synced i{background:var(--done)}.syncline.saving i{background:var(--gold)}.syncline.error i,.syncline.offline i{background:#F87171}
+.syncline a{color:var(--acc)}
 .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
 .row label.tick{display:flex;align-items:center;gap:12px;flex:1;min-height:44px;cursor:pointer}
@@ -169,6 +185,7 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
 <header>
   <div class="wrap">
     <a class="home" href="../">&lsaquo; Home</a>
+    <p class="syncline" id="syncLine" hidden><i></i><span id="syncText"></span></p>
     <div class="hrow">
       <div>
         <h1>Points tracker</h1>
@@ -182,8 +199,6 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
     <div class="stats">
       <div class="stat streak"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c1 4-3 5.5-3 9a3 3 0 0 0 6 0c0-1.5-.7-2.4-1-3 2.6 1.3 4 3.8 4 6.5A6 6 0 0 1 6 14.5C6 9 11 7 12 2z"/></svg><span id="sStreak" style="color:inherit">0</span></b><span id="sBest">day streak</span></div>
       <div class="stat"><b id="sToday">0</b><span>earned today</span></div>
-      <div class="stat"><b id="sDone">0 / 0</b><span>checked off today</span></div>
-      <div class="stat"><b id="sGoals">0</b><span>goals reached</span></div>
     </div>
   </div>
 </header>
@@ -204,6 +219,21 @@ details textarea{min-height:110px;font-size:13px;margin:8px 0}
       <p class="keep" id="keepMsg"></p>
       <p class="daysum" id="daySum"></p>
       <div id="checklist"></div>
+    </div>
+  </section>
+
+  <section id="weekSec">
+    <div class="panel">
+      <div class="dayhead">
+        <h2 id="weekTitle">This week</h2>
+        <div class="daynav">
+          <button type="button" id="prevWeek" aria-label="Previous week">&lsaquo;</button>
+          <button type="button" id="nextWeek" aria-label="Next week">&rsaquo;</button>
+        </div>
+      </div>
+      <p class="daysum" id="weekRange"></p>
+      <div class="weekrow" id="weekRow" role="group" aria-label="Days of the week"></div>
+      <p class="daysum" id="weekSum"></p>
     </div>
   </section>
 
@@ -394,23 +424,72 @@ let storageOk = true;
 let dayOff = 0;
 let editId = null, ptsId = null, confirmId = null;
 let undoFn = null, toastTimer = null;
+let marks = {};          // days you checked off by hand: { 'YYYY-MM-DD': { on, u } }
+let tombs = {};          // removed things, so a removal syncs too: { 'a:id': time }
+let owner = '';          // which account this saved list belongs to
+let stash = {};          // another account's list kept aside on this device
+let weekOff = 0;
+let applying = false, seen = {};
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
     const d = raw ? JSON.parse(raw) : null;
     balances = cleanB(d?.balances);
-    devices = Array.isArray(d?.devices) ? d.devices.filter(x => x && typeof x.name === 'string').map(x => ({ id: String(x.id), name: x.name.slice(0, 40) })) : [];
+    devices = cleanD(d?.devices);
     if (typeof d?.curDev === 'string') curDev = d.curDev;
-    return Array.isArray(d?.apps) ? d.apps.map(clean).filter(Boolean) : [];
+    marks = cleanM(d?.marks);
+    tombs = cleanT(d?.tombs);
+    owner = typeof d?.owner === 'string' ? d.owner : '';
+    stash = d?.stash && typeof d.stash === 'object' ? d.stash : {};
+    const list = Array.isArray(d?.apps) ? d.apps.map(clean).filter(Boolean) : [];
+    seen = seenOf(list, balances, devices);
+    return list;
   } catch { storageOk = false; return []; }
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ apps, balances, devices, curDev })); storageOk = true; }
+  if (!applying) stamp(); else seen = seenOf(apps, balances, devices);
+  try { localStorage.setItem(KEY, JSON.stringify({ apps, balances, devices, curDev, marks, tombs, owner, stash })); storageOk = true; }
   catch { storageOk = false; }
-  $('saveNote').textContent = storageOk
-    ? 'Everything you type is saved only in this browser on this device. Nothing is sent anywhere.'
-    : 'This browser is not letting the page save, so your list will be lost when you close it. Use "Back up or move your list" to keep a copy.';
+  noteText();
+  if (!applying) Sync.changed();
+}
+function noteText() {
+  const st = Sync.state();
+  $('saveNote').textContent = !storageOk
+    ? 'This browser is not letting the page save, so your list will be lost when you close it. Use "Back up or move your list" to keep a copy.'
+    : st.user ? 'Your points are saved to your Player Hub account, so they show the same on every device where you sign in.'
+    : 'Saved in this browser. Sign in on the Player Hub home screen to keep your points in sync on every device.';
+}
+// --- change stamps, so two devices can be merged without losing anything
+const fp = r => JSON.stringify(Object.assign({}, r, { u: undefined }));
+function seenOf(A, B, D) {
+  const o = {};
+  for (const [k, list] of [['a', A], ['b', B], ['d', D]]) for (const r of list) o[k + ':' + r.id] = fp(r);
+  return o;
+}
+function stamp() {
+  const now = Date.now(), next = {};
+  for (const [k, list] of [['a', apps], ['b', balances], ['d', devices]]) for (const r of list) {
+    const id = k + ':' + r.id, f = fp(r);
+    if (seen[id] !== f) r.u = now;
+    next[id] = f;
+  }
+  for (const id of Object.keys(seen)) if (!(id in next)) tombs[id] = now;
+  seen = next;
+}
+function cleanD(list) {
+  return Array.isArray(list) ? list.filter(x => x && typeof x.name === 'string').map(x => { const o = { id: String(x.id), name: x.name.slice(0, 40), u: +x.u || 0 }; if (x.auto) o.auto = true; return o; }) : [];
+}
+function cleanM(m) {
+  const o = {};
+  if (m && typeof m === 'object') for (const [k, v] of Object.entries(m)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object') o[k] = { on: !!v.on, u: +v.u || 0 };
+  return o;
+}
+function cleanT(t) {
+  const o = {};
+  if (t && typeof t === 'object') for (const [k, v] of Object.entries(t)) if (Number.isFinite(+v)) o[k] = +v;
+  return o;
 }
 function clean(a) {
   if (!a || typeof a.name !== 'string') return null;
@@ -418,12 +497,12 @@ function clean(a) {
   if (a.log && typeof a.log === 'object') for (const [k, v] of Object.entries(a.log)) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && Number.isFinite(+v.amt)) log[k] = { amt: +v.amt, done: !!v.done };
   }
-  return { id: String(a.id || Math.random().toString(36).slice(2)), device: String(a.device || ''), name: a.name.slice(0, 60), goal: Math.max(1, +a.goal || 1), points: +a.points || 0, daily: Math.max(0, +a.daily || 0), pay: a.pay === 'cash' ? 'cash' : 'gift', worth: Math.max(0, +a.worth || 0), log };
+  return { id: String(a.id || Math.random().toString(36).slice(2)), device: String(a.device || ''), name: a.name.slice(0, 60), goal: Math.max(1, +a.goal || 1), points: +a.points || 0, daily: Math.max(0, +a.daily || 0), pay: a.pay === 'cash' ? 'cash' : 'gift', worth: Math.max(0, +a.worth || 0), log, u: +a.u || 0 };
 }
 
 function cleanB(list) {
   return Array.isArray(list) ? list.filter(b => b && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && Number.isFinite(+b.amt))
-    .map(b => ({ id: String(b.id || Math.random().toString(36).slice(2)), date: b.date, amt: +b.amt, app: String(b.app || '') })) : [];
+    .map(b => ({ id: String(b.id || Math.random().toString(36).slice(2)), date: b.date, amt: +b.amt, app: String(b.app || ''), u: +b.u || 0 })) : [];
 }
 
 function toast(msg, undo) {
@@ -444,7 +523,7 @@ function dayLabel(off) {
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function fixDevices() {
-  if (!devices.length) devices.push({ id: newId(), name: 'Phone 1' });
+  if (!devices.length) devices.push({ id: newId(), name: 'Phone 1', auto: true });
   for (const a of apps) if (!devices.some(x => x.id === a.device)) a.device = devices[0].id;
   if (curDev !== '*' && !devices.some(x => x.id === curDev)) curDev = '*';
 }
@@ -494,12 +573,9 @@ function render() {
   const todays = apps;
   const earned = apps.reduce((s, a) => s + (a.log[today]?.done ? a.log[today].amt : 0), 0);
   $('sToday').textContent = fmt(earned);
-  $('sDone').textContent = todays.filter(a => a.log[today]?.done).length + ' / ' + todays.length;
-  $('sGoals').textContent = apps.filter(a => a.points >= a.goal).length + ' / ' + apps.length;
 
-  // streak: days in a row with at least one app ticked off
-  const doneDays = new Set();
-  for (const a of apps) for (const [k, v] of Object.entries(a.log)) if (v.done) doneDays.add(k);
+  // streak: days in a row that are checked off in the week boxes
+  const doneDays = finishedDays();
   const todayDone = doneDays.has(today);
   let streak = 0, o = todayDone ? 0 : -1;
   while (doneDays.has(dayKey(o))) { streak++; o--; }
@@ -511,7 +587,8 @@ function render() {
   $('keepMsg').className = 'keep' + (todayDone ? ' safe' : '');
   $('keepMsg').textContent = !anyDaily || dayOff ? '' : todayDone
     ? (streak > 1 ? `Streak safe today. You're on ${streak} days in a row.` : 'Streak started. Come back tomorrow to keep it going.')
-    : (streak ? `Tick off an app today to keep your ${streak}-day streak.` : 'Tick off an app today to start a streak.');
+    : (streak ? `Check off today to keep your ${streak}-day streak.` : 'Check off today to start a streak.');
+  renderWeek(streak, todayDone);
 
   // checklist
   $('dayLabel').textContent = dayLabel(dayOff);
@@ -569,7 +646,7 @@ function render() {
       </article>`;
     }, dv => `<h3 class="grp">${esc(dv.name)}</h3>`).join('');
   }
-  $('bkOut').value = JSON.stringify({ apps, balances, devices });
+  $('bkOut').value = JSON.stringify({ apps, balances, devices, marks });
   renderBal();
 }
 
@@ -639,8 +716,57 @@ function drawChart(pts) {
 
 function commit(msg, undo) { save(); render(); if (msg) toast(msg, undo); }
 function snapshotApps() { return JSON.parse(JSON.stringify(apps)); }
-function snapAll() { return JSON.parse(JSON.stringify({ apps, devices, balances, curDev })); }
-function restoreAll(x) { apps = x.apps; devices = x.devices; balances = x.balances; curDev = x.curDev; }
+function snapAll() { return JSON.parse(JSON.stringify({ apps, devices, balances, curDev, marks })); }
+function restoreAll(x) { apps = x.apps; devices = x.devices; balances = x.balances; curDev = x.curDev; marks = x.marks || {}; }
+
+// --- week: Sunday to Saturday
+const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+function weekDays(off) {
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - d.getDay() + off * 7);
+  const out = [];
+  for (let i = 0; i < 7; i++) { out.push(new Date(d)); d.setDate(d.getDate() + 1); }
+  return out;
+}
+const appsDoneOn = k => apps.filter(a => a.log[k]?.done).length;
+const allAppsDone = k => apps.length > 0 && appsDoneOn(k) === apps.length;
+const dayDone = k => !!marks[k]?.on || allAppsDone(k);
+function finishedDays() {
+  const s = new Set(), keys = new Set(Object.keys(marks));
+  for (const a of apps) for (const k of Object.keys(a.log)) keys.add(k);
+  for (const k of keys) if (dayDone(k)) s.add(k);
+  return s;
+}
+function renderWeek(streak, todayDone) {
+  const days = weekDays(weekOff), today = dayKey(0);
+  const f = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  $('weekTitle').textContent = weekOff === 0 ? 'This week' : weekOff === -1 ? 'Last week' : 'Week of ' + f(days[0]);
+  $('weekRange').textContent = f(days[0]) + ' \u2013 ' + f(days[6]) + ' · checks itself off when every app is done';
+  $('nextWeek').disabled = weekOff >= 0;
+  $('prevWeek').disabled = weekOff <= -52;
+  let n = 0;
+  $('weekRow').innerHTML = days.map(d => {
+    const k = keyOf(d), on = dayDone(k), fut = k > today, cnt = appsDoneOn(k);
+    if (on) n++;
+    const wd = d.toLocaleDateString(undefined, { weekday: 'short' });
+    const lab = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    return `<label class="wday${on ? ' on' : ''}${k === today ? ' today' : ''}${fut ? ' future' : ''}"><span class="wd">${esc(wd)}</span><input type="checkbox" data-wk="${k}"${on ? ' checked' : ''}${fut ? ' disabled' : ''} aria-label="${esc(lab)}${on ? ', done' : ''}"><span>${d.getDate()}</span><small>${apps.length && !fut ? `${cnt}/${apps.length} apps` : '&nbsp;'}</small></label>`;
+  }).join('');
+  $('weekSum').innerHTML = `${n} of 7 days done` + (streak ? ` · <span style="color:var(--gold);font-weight:700">\u{1F525} ${streak}-day hot streak</span>` : '') + (weekOff === 0 && !todayDone && streak ? ' · check off today to keep it' : '');
+}
+$('weekRow').addEventListener('change', e => {
+  const t = e.target, k = t.dataset.wk; if (!k || k > dayKey(0)) return;
+  const lab = new Date(tOf(k)).toLocaleDateString(undefined, { weekday: 'long' });
+  if (!t.checked && allAppsDone(k)) {
+    t.checked = true;
+    toast(`Every app is done on ${lab}, so it stays checked off. Untick an app to change it.`);
+    return;
+  }
+  const before = marks[k] ? { ...marks[k] } : null;
+  marks[k] = { on: t.checked, u: Date.now() };
+  commit(t.checked ? `${lab} checked off` : `${lab} unchecked`, () => { if (before) marks[k] = { on: before.on, u: Date.now() }; else marks[k] = { on: false, u: Date.now() }; commit('Change undone'); });
+});
+$('prevWeek').addEventListener('click', () => { weekOff--; render(); });
+$('nextWeek').addEventListener('click', () => { if (weekOff < 0) { weekOff++; render(); } });
 
 // checklist
 $('checklist').addEventListener('change', e => {
@@ -846,20 +972,149 @@ $('bkRestore').addEventListener('click', () => {
     const list = Array.isArray(d?.apps) ? d.apps.map(clean).filter(Boolean) : null;
     if (!list) throw 0;
     const before = snapAll();
-    apps = list; balances = cleanB(d.balances);
-    devices = Array.isArray(d.devices) ? d.devices.filter(x => x && typeof x.name === 'string').map(x => ({ id: String(x.id), name: x.name.slice(0, 40) })) : []; $('bkIn').value = ''; $('bkMsg').textContent = '';
+    apps = list; balances = cleanB(d.balances); if (d.marks) marks = cleanM(d.marks);
+    devices = cleanD(d.devices); $('bkIn').value = ''; $('bkMsg').textContent = '';
     commit(`Restored ${list.length} app${list.length === 1 ? '' : 's'}`, () => { restoreAll(before); commit('Restore undone'); });
   } catch { $('bkMsg').textContent = 'That doesn\u2019t look like a backup from this page.'; }
 });
 
 // keep "today" right if the page stays open past midnight
 let lastDay = dayKey(0);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && dayKey(0) !== lastDay) { lastDay = dayKey(0); dayOff = 0; render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dayKey(0) !== lastDay) { lastDay = dayKey(0); dayOff = 0; weekOff = 0; render(); } });
+
+// --- account sync: uses the same Player Hub sign-in as the home screen
+const canon = o => Array.isArray(o) ? '[' + o.map(canon).join(',') + ']'
+  : o && typeof o === 'object' ? '{' + Object.keys(o).filter(k => o[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}'
+  : JSON.stringify(o === undefined ? null : o);
+const bundleNow = () => JSON.parse(JSON.stringify({ apps, balances, devices, marks, tombs }));
+function normB(p) {
+  p = p && typeof p === 'object' ? p : {};
+  return { apps: Array.isArray(p.apps) ? p.apps.map(clean).filter(Boolean) : [], balances: cleanB(p.balances), devices: cleanD(p.devices), marks: cleanM(p.marks), tombs: cleanT(p.tombs) };
+}
+function mergeB(L, C) {
+  const T = { ...L.tombs };
+  for (const [k, v] of Object.entries(C.tombs)) if (!(T[k] >= v)) T[k] = v;
+  const old = Date.now() - 180 * 86400000;
+  for (const k of Object.keys(T)) if (T[k] < old) delete T[k];
+  const list = (A, B, kind) => {
+    const cm = new Map(B.map(r => [r.id, r])), out = [], had = new Set();
+    for (const r of [...A, ...B]) {
+      if (had.has(r.id)) continue; had.add(r.id);
+      const l = A.find(x => x.id === r.id), c = cm.get(r.id);
+      const pick = l && c ? ((c.u || 0) > (l.u || 0) ? c : l) : r;
+      const t = T[kind + ':' + r.id];
+      if (t && t >= (pick.u || 0)) continue;
+      out.push(JSON.parse(JSON.stringify(pick)));
+    }
+    return out;
+  };
+  const A = list(L.apps, C.apps, 'a'), B = list(L.balances, C.balances, 'b');
+  let D = list(L.devices, C.devices, 'd');
+  // a "Phone 1" made automatically on an empty device is dropped once another device has apps
+  if (D.length > 1) D = D.filter(d => !d.auto || A.some(a => a.device === d.id));
+  const M = { ...L.marks };
+  for (const [k, v] of Object.entries(C.marks)) if (!M[k] || v.u > M[k].u) M[k] = v;
+  return { apps: A, balances: B, devices: D, marks: M, tombs: T };
+}
+const Sync = (() => {
+  const cfg = { apiKey: 'AIzaSyDSQyxjX_AIIOHQvIKE5lJ9UwA8OvKqAGc', authDomain: 'player-hub-live.firebaseapp.com', projectId: 'player-hub-live', storageBucket: 'player-hub-live.firebasestorage.app', messagingSenderId: '452604113439', appId: '1:452604113439:web:cb00e2c2b7bffe11465b2a' };
+  const SDK = 'https://www.gstatic.com/firebasejs/12.6.0/';
+  let db = null, user = null, unsub = null, ready = false, timer = null, pushing = false, again = false, kind = '';
+  const st = { user: null };
+  function show(k) {
+    kind = k;
+    const line = $('syncLine'); if (!line) return;
+    const txt = {
+      synced: 'Synced to your account',
+      saving: 'Saving to your account\u2026',
+      offline: 'Offline. Your points will sync when you\u2019re back online.',
+      error: 'Couldn\u2019t sync just now. Your points are still saved here.',
+      setup: 'Open Player Hub home once while signed in to finish setting up sync.',
+      out: 'Saved on this device only. <a href="../">Sign in on Player Hub home</a> to sync.',
+      local: 'Saved on this device. Sync isn\u2019t available right now.'
+    }[k] || '';
+    line.hidden = !txt; line.className = 'syncline ' + k;
+    $('syncText').innerHTML = txt;
+  }
+  function script(src) {
+    return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  }
+  function applyB(b) {
+    applying = true;
+    try { apps = b.apps; balances = b.balances; devices = b.devices; marks = b.marks; tombs = b.tombs; save(); render(); }
+    finally { applying = false; }
+  }
+  const ref = () => db.collection('users').doc(user.uid);
+  function onSnap(snap) {
+    if (!user || snap.metadata.hasPendingWrites) return;
+    if (!snap.exists) { ready = false; show('setup'); return; }
+    const raw = snap.data().points;
+    const cloud = normB(raw), local = bundleNow();
+    const mg = mergeB(normB(local), cloud);
+    if (canon(mg) !== canon(normB(local))) applyB(mg);
+    ready = true;
+    if (!raw || canon(mg) !== canon(cloud)) push(); else show('synced');
+  }
+  function push() {
+    if (!user || !ready) return;
+    if (pushing) { again = true; return; }
+    pushing = true; show('saving');
+    const r = ref(), uid = user.uid;
+    db.runTransaction(tx => tx.get(r).then(snap => {
+      if (!snap.exists) throw { code: 'not-set-up' };
+      const mg = mergeB(normB(bundleNow()), normB(snap.data().points));
+      tx.update(r, { points: JSON.parse(JSON.stringify(Object.assign({}, mg, { updatedAt: Date.now() }))) });
+      return mg;
+    })).then(mg => {
+      pushing = false;
+      if (!user || user.uid !== uid) return;
+      if (canon(mg) !== canon(normB(bundleNow()))) applyB(mg);
+      show('synced');
+      if (again) { again = false; push(); }
+    }).catch(err => {
+      pushing = false;
+      console.warn('Points sync failed:', err && err.code ? err.code : err);
+      show(err && err.code === 'not-set-up' ? 'setup' : navigator.onLine === false || (err && err.code === 'unavailable') ? 'offline' : 'error');
+    });
+  }
+  function onUser(u) {
+    if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
+    user = u || null; st.user = user ? { uid: user.uid } : null; ready = false;
+    if (!user) { show('out'); noteText(); return; }
+    if (owner && owner !== user.uid) {
+      // someone else's list was on this device: keep it aside and never send it to this account
+      stash[owner] = bundleNow();
+      const mine = stash[user.uid]; delete stash[user.uid];
+      owner = user.uid;
+      applyB(normB(mine));
+    } else if (owner !== user.uid) { owner = user.uid; applying = true; save(); applying = false; }
+    noteText(); show('saving');
+    unsub = ref().onSnapshot({ includeMetadataChanges: true }, onSnap, err => { console.warn('Points sync listen failed:', err && err.code); show('error'); });
+  }
+  return {
+    state: () => st,
+    changed() { if (!user || !ready) return; clearTimeout(timer); show('saving'); timer = setTimeout(push, 700); },
+    boot() {
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost') { show('local'); return; }
+      script(SDK + 'firebase-app-compat.js')
+        .then(() => Promise.all([script(SDK + 'firebase-auth-compat.js'), script(SDK + 'firebase-firestore-compat.js')]))
+        .then(() => {
+          if (!firebase.apps.length) firebase.initializeApp(cfg);
+          db = firebase.firestore();
+          firebase.auth().onAuthStateChanged(onUser);
+          addEventListener('online', () => { if (user && ready) push(); });
+          document.addEventListener('visibilitychange', () => { if (!document.hidden && user && kind !== 'synced' && ready) push(); });
+        })
+        .catch(() => show('local'));
+    }
+  };
+})();
 
 function start(d) {
   apps = load();
   if (typeof d?.dayOff === 'number' && d.dayOff <= 0) dayOff = d.dayOff;
   save(); render();
+  Sync.boot();
   window.claude?.hot?.snapshot?.(() => ({ dayOff }));
 }
 const hot = window.claude?.hot;

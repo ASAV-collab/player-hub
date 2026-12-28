@@ -203,7 +203,11 @@
       return tx.get(ref).then(function (snap) {
         var cloud = cloudBundle(snap);
         var mg = mergeBundles(localBundle(), cloud, false);
-        tx.set(ref, { email: user.email || "", data: mg.data, tombs: mg.tombs, updatedAt: Date.now() });
+        var out = { email: user.email || "", data: mg.data, tombs: mg.tombs, updatedAt: Date.now() };
+        // keep what the Points page saves in the same account record
+        var prev = snap.exists ? snap.data() : null;
+        if (prev && prev.points !== undefined) out.points = prev.points;
+        tx.set(ref, out);
         return mg;
       });
     }).then(function (mg) {
