@@ -689,21 +689,6 @@ body:has(#view-cal:not([hidden])) #main{padding-left:4px;padding-right:4px}
 .mu-eqdb{width:50px;flex:none;text-align:right;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .mu-eqsheet.off .mu-eqbands{opacity:.45}
 .mu-pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.mu-actions .mu-djbtn{flex:none;padding:0 16px}
-.mu-djbtn.on{background:rgba(251,113,133,.14);border-color:rgba(251,113,133,.55);color:#FB7185}
-.mu-full.dj .mu-bigart{width:min(40vw,170px);font-size:64px;border-radius:18px}
-.mu-dj{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line2)}
-.mu-djdecks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mu-deck{min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:12px;background:var(--panel2)}
-.mu-deck.b{text-align:right}
-.mu-deck small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.mu-deck b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mu-xf{width:100%;height:30px;accent-color:#FB7185}
-.mu-xf:disabled{opacity:.8}
-.mu-djrow{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--muted2)}
-.mu-djrow .mu-fade{flex:1;min-width:0;accent-color:#FB7185}
-.mu-djrow span:last-child{width:34px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.mu-mixnow:disabled{opacity:.45}
 .mu-pick small{color:var(--muted)}
 
 /* ---------- Laptop / desktop layout (wide screens only; phones stay the same) ---------- */
@@ -815,7 +800,7 @@ html[data-theme="space"] .app-nm,html[data-theme="nebula"] .app-nm,html[data-the
 /* each icon's own colour, used by every icon style */
 .ic-money{--tint:#10B981}.ic-tasks{--tint:#3B82F6}.ic-push{--tint:#EF4444}.ic-timer{--tint:#F97316}.ic-cal{--tint:#F43F5E}
 .ic-wx{--tint:#0EA5E9}.ic-notes{--tint:#F59E0B}.ic-music{--tint:#F43F5E}.ic-calc{--tint:#94A3B8}.ic-games{--tint:#8B5CF6}
-.ic-friends{--tint:#F59E0B}.ic-set{--tint:#94A3B8}.ic-card{--tint:#D4A017}.ic-bj{--tint:#22A06B}
+.ic-dj{--tint:#8B5CF6}.ic-friends{--tint:#F59E0B}.ic-set{--tint:#94A3B8}.ic-card{--tint:#D4A017}.ic-bj{--tint:#22A06B}
 .hwd-money{--tint:#10B981}.hwd-wx{--tint:#3B82F6}.hwd-task{--tint:#8B5CF6}
 .ic-link{background:var(--tint,#64748B)}
 .fmini .app-ic{box-shadow:none !important}
@@ -934,7 +919,7 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 .ic-health{background:linear-gradient(180deg,#FB7185,#E11D48);--tint:#F43F5E}
 .ic-recipes{background:linear-gradient(180deg,#FDBA74,#EA580C);--tint:#F97316}
 
-/* ---------- DJ table (Music > DJ On): two scratch turntables + mixer ---------- */
+/* ---------- DJ app: two scratch turntables + mixer ---------- */
 .djt{width:100%;max-width:1120px;margin:14px auto 6px;padding:12px;border-radius:20px;color:#E8ECF3;
   background:linear-gradient(160deg,#23272f 0%,#15181e 45%,#0d0f13 100%);
   border:1px solid #343a46;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.45);
@@ -1012,10 +997,6 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 .djt-mfoot{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .djt-sens{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#9aa3b5;font-weight:700}
 .djt-sens input{width:100%;accent-color:#22D3EE}
-.djt-blend{margin-top:10px;padding:10px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid #2e3440;display:flex;flex-direction:column;align-items:center;gap:6px}
-.djt-blendh{font-size:13px;font-weight:800;align-self:flex-start}
-.djt-blendh small{font-weight:600;color:#9aa3b5;margin-left:6px}
-.mu-full .djt{max-width:1120px}
 @media (max-width:820px){
   .djt{padding:8px}
   .djt-grid{grid-template-columns:minmax(0,1fr);gap:8px}
@@ -1026,10 +1007,98 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
   .djt-chans{gap:36px}
 }
 
-#musicRoot.has-mini .djt{margin-bottom:12px}
 
 /* DJ Load song picker: the sheet stays put, the song list scrolls (mouse wheel, trackpad, scrollbar, touch swipe) */
 .mu-sheet.djt-sheet{max-height:80vh;max-height:80dvh;overflow:hidden;overscroll-behavior:contain}
 .mu-sheet.djt-sheet .djt-picklist{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;outline:none}
 .mu-sheet.djt-sheet .mu-sh-title,.mu-sheet.djt-sheet .mu-sh-btn{flex:none}
 .mu-sheet.djt-sheet .djt-picklist .mu-main{touch-action:pan-y}
+
+/* ---------- DJ app (its own app now): transition colors, beats, hot cues, keys, song list ---------- */
+.ic-dj{background:linear-gradient(180deg,#22D3EE,#7C3AED);color:#fff;font-size:34px}
+html[data-icons="dark"] .ic-dj{color:#A78BFA}
+@media (min-width:1024px){ body:has(#view-dj:not([hidden])) #main{max-width:1440px} }
+#djRoot{display:flex;flex-direction:column;padding-bottom:16px}
+#djRoot .djt{margin-top:4px}
+.djt{--z-play:#22C55E;--z-ready:#FACC15;--z-mix:#F97316;--z-end:#EF4444;--z-cued:#3B82F6;--z-trans:#A855F7}
+.djt-topbtns{display:flex;gap:6px;align-items:center}
+.djt-mini.auto{background:linear-gradient(180deg,#7C3AED,#5B21B6);border-color:#A78BFA;color:#fff}
+.djt-mini.load{color:#93C5FD}
+.djt-mini.up{display:inline-flex;align-items:center;color:#cbd5e1}
+.djt-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:5px;border-radius:4px;border:1px solid rgba(255,255,255,.28);border-bottom-width:2px;background:rgba(0,0,0,.35);color:#E2E8F0;font:700 10px/1 ui-monospace,Menlo,Consolas,monospace;vertical-align:middle}
+@media (hover:none) and (pointer:coarse){ .djt-btns .djt-kbd,.djt-fx .djt-kbd,.djt-hot .djt-kbd,.djt-pbtns .djt-kbd,.djt-kill .djt-kbd,.djt-mixer .djt-kbd,.djt-topbtns .djt-kbd,.djt-libhint{display:none} }
+.kpress{transform:scale(.94);filter:brightness(1.35)}
+/* the big transition light */
+.djt-light{--zc:#64748B;position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:0 0 10px;padding:10px 14px 14px;border-radius:14px;overflow:hidden;
+  background:color-mix(in srgb,var(--zc) 16%,#0d0f13);border:1px solid color-mix(in srgb,var(--zc) 60%,#2e3440);box-shadow:0 0 22px color-mix(in srgb,var(--zc) 25%,transparent);transition:background .3s,border-color .3s,box-shadow .3s}
+.djt-light span{font-weight:800;font-size:15px;color:#F8FAFC;min-width:0}
+.djt-light b{font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;color:color-mix(in srgb,var(--zc) 55%,#fff);white-space:nowrap}
+.djt-lightbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.06)}
+.djt-lightbar i{display:block;height:100%;width:0;background:var(--zc);transition:width .2s linear}
+.djt-dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--zc,#64748B);box-shadow:0 0 10px var(--zc,#64748B);flex:none}
+[data-zone="play"]{--zc:var(--z-play,#22C55E)}[data-zone="ready"]{--zc:var(--z-ready,#FACC15)}[data-zone="mix"]{--zc:var(--z-mix,#F97316)}
+[data-zone="end"]{--zc:var(--z-end,#EF4444)}[data-zone="cued"],[data-zone="loaded"]{--zc:var(--z-cued,#3B82F6)}[data-zone="trans"]{--zc:var(--z-trans,#A855F7)}[data-zone="empty"]{--zc:#64748B}
+.djt-light[data-zone="mix"],.djt-light[data-zone="end"]{animation:djtPulse .9s ease-in-out infinite}
+.djt-light[data-zone="mix"] .djt-dot,.djt-light[data-zone="end"] .djt-dot{animation:djtBlink .45s steps(2) infinite}
+@keyframes djtPulse{50%{box-shadow:0 0 34px color-mix(in srgb,var(--zc) 60%,transparent);background:color-mix(in srgb,var(--zc) 28%,#0d0f13)}}
+@keyframes djtBlink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){ .djt-light[data-zone]{animation:none} .djt-light .djt-dot{animation:none} }
+/* deck colors follow the same zones */
+.djt-deck{transition:box-shadow .3s,border-color .3s}
+.djt-deck[data-zone="play"],.djt-deck[data-zone="ready"],.djt-deck[data-zone="mix"],.djt-deck[data-zone="end"],.djt-deck[data-zone="cued"]{border-color:color-mix(in srgb,var(--zc) 70%,#2e3440);box-shadow:0 0 0 1px color-mix(in srgb,var(--zc) 40%,transparent),0 0 18px color-mix(in srgb,var(--zc) 22%,transparent)}
+.djt-deck[data-zone="mix"],.djt-deck[data-zone="end"]{animation:djtPulse .9s ease-in-out infinite}
+.djt-info{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;font-weight:800}
+.djt-zone{padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--zc,#64748B) 22%,transparent);color:color-mix(in srgb,var(--zc,#64748B) 60%,#fff);border:1px solid color-mix(in srgb,var(--zc,#64748B) 55%,transparent)}
+.djt-bpm{margin-left:auto;font-family:ui-monospace,Menlo,Consolas,monospace;color:#FDE68A;font-variant-numeric:tabular-nums}
+.djt-beat{width:10px;height:10px;border-radius:50%;background:#1f2430;border:1px solid #3a4150}
+.djt-beat.on{background:#F8FAFC;box-shadow:0 0 10px #fff}
+.djt-pbtns{display:flex;gap:3px}
+.djt-pbtns .djt-mini{padding:0 6px}
+.djt-pitch{width:58px}
+.djt-btn.sync{color:#C4B5FD}
+.djt-btn.trans{flex:none;height:42px;background:linear-gradient(180deg,#6D28D9,#4C1D95);border-color:#A78BFA;color:#fff}
+.djt-btn.trans.on{background:linear-gradient(180deg,#A855F7,#7C3AED);box-shadow:0 0 14px rgba(168,85,247,.55)}
+.djt-hots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.djt-hot{height:34px;border-radius:9px;border:1px solid #3a4150;background:#16191f;color:#94A3B8;font-weight:900;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.djt-hot.set{background:color-mix(in srgb,var(--hc) 30%,#16191f);border-color:var(--hc);color:#fff;box-shadow:0 0 8px color-mix(in srgb,var(--hc) 45%,transparent)}
+.djt-fx [data-nudge].on{background:#334155;border-color:#94A3B8;color:#fff}
+.djt-beats{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:900}
+.djt-beats i{width:14px;height:14px;border-radius:50%;background:#1f2430;border:1px solid #3a4150}
+.djt-beats i:first-of-type.on{background:#22D3EE;box-shadow:0 0 10px #22D3EE}
+.djt-beats i:last-of-type.on{background:#FB7185;box-shadow:0 0 10px #FB7185}
+.djt-beats small{flex-basis:100%;text-align:center;font-weight:600;color:#7c8597;font-size:10px}
+.djt-xfkeys{text-align:center;font-size:10px;color:#7c8597;min-height:4px}
+.djt-sens b{color:#E2E8F0;font-weight:800;margin-left:4px}
+/* song list */
+.djt-lib{margin-top:10px;padding:10px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid #2e3440;display:flex;flex-direction:column;gap:8px}
+.djt-libhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.djt-libhead b{font-size:15px}
+.djt-libhead small{color:#9aa3b5;font-size:12px}
+.djt-libhead .djt-btn{flex:none;padding:0 12px;height:36px}
+.djt-libhint{font-size:11px;color:#7c8597}
+.djt-lib .memo-search{background:#0b0d11;color:#E8ECF3;border-color:#2e3440}
+.djt-list{max-height:320px;overflow-y:auto;border-radius:10px;border:1px solid #262b35;background:#0b0d11;overscroll-behavior:contain}
+.djt-lrow{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 0;border-bottom:1px solid #1c2028}
+.djt-lrow:last-child{border-bottom:0}
+.djt-lrow.sel{background:rgba(168,85,247,.16);box-shadow:inset 3px 0 0 #A855F7}
+.djt-lmain{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:6px 10px;text-align:left;color:#E8ECF3;background:none;border:0;cursor:pointer}
+.djt-lmain b,.djt-lmain small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.djt-lmain b{font-size:14px}
+.djt-lmain small{font-size:11px;color:#9aa3b5}
+.djt-on{flex:none;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;background:#0b0d11}
+.djt-on.a{color:#22D3EE;border:1px solid #22D3EE}.djt-on.b{color:#FB7185;border:1px solid #FB7185}
+.djt-lbtn{flex:none;width:36px;height:32px;border-radius:8px;border:1px solid #3a4150;background:#1a1d23;font-weight:900;cursor:pointer}
+.djt-lbtn.a{color:#22D3EE}.djt-lbtn.b{color:#FB7185}
+.djt-lbtn:hover{filter:brightness(1.3)}
+/* shortcuts sheet */
+.mu-sheet.djt-help{max-width:560px;max-height:85vh;max-height:85dvh}
+.djt-hrow{display:flex;align-items:center;gap:10px;font-size:13px;padding:3px 0}
+.djt-hrow .djt-kbd{flex:none;min-width:86px;height:22px;margin:0;font-size:11px;justify-content:center;color:var(--text,#E2E8F0);background:rgba(127,127,127,.15);border-color:rgba(127,127,127,.45)}
+.djt-hrow .djt-dot{margin:0 36px}
+.djt-hintsw{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px}
+@media (max-width:820px){
+  .djt-light{grid-template-columns:auto 1fr;padding:9px 10px 13px}
+  .djt-light b{grid-column:2}
+  .djt-light span{font-size:13.5px}
+  .djt-list{max-height:260px}
+}

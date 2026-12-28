@@ -210,15 +210,17 @@
   var currentTab = "card";
   function showTab(tab) {
     currentTab = tab;
-    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "notes", "music", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
+    ["home", "card", "tasks", "workout", "cal", "weather", "calc", "notes", "music", "dj", "games", "friends"].forEach(function (t) { var v = $("view-" + t); if (v) v.hidden = t !== tab; });
 
     document.body.classList.toggle("at-home", tab === "home");
     if (tab !== "home") homeEditOff();
-    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", notes: "Notes", music: "Music", games: "Games", friends: "Friends" };
+    var TITLES = { card: "Money", tasks: "Daily Task", workout: "Workout", cal: "Calendar", weather: "Weather", calc: "Calculator", notes: "Notes", music: "Music", dj: "DJ", games: "Games", friends: "Friends" };
     if (tab === "weather" && window.PlayerHubWeather) window.PlayerHubWeather.show();
     if (tab === "notes" && window.PlayerHubNotes) window.PlayerHubNotes.show();
     if (tab !== "notes" && window.PlayerHubNotes) window.PlayerHubNotes.leave();
     if (tab === "music" && window.PlayerHubMusic) window.PlayerHubMusic.show();
+    if (tab === "dj" && window.PlayerHubDJ) window.PlayerHubDJ.show();
+    if (tab !== "dj" && window.PlayerHubDJ && window.PlayerHubDJ.leave) window.PlayerHubDJ.leave();
     $("brandHome").hidden = tab !== "home"; $("backHome").hidden = tab === "home";
     $("appTitle").hidden = tab === "home"; $("appTitle").textContent = TITLES[tab] || "";
     if (tab === "home") renderHome();
@@ -252,6 +254,7 @@
     if (modalOpen) { closeModal(); return; }
     if ($("folderSheet") && !$("folderSheet").hidden) { if (typeof closeFolder === "function") closeFolder(); return; }
     if (window.PlayerHubMusic && window.PlayerHubMusic.escape && window.PlayerHubMusic.escape()) return;
+    if (currentTab === "dj" && window.PlayerHubDJ && window.PlayerHubDJ.escape && window.PlayerHubDJ.escape()) return;
     var ae = document.activeElement;
     if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) { ae.blur(); return; }
     if (homeEditing) { setHomeEditing(false); return; }
@@ -1730,6 +1733,7 @@
       var ae = document.activeElement;
       if (ae && (ae.tagName === "TEXTAREA" || ae.tagName === "INPUT")) return false;
       if (window.PlayerHubMusic && window.PlayerHubMusic.busy && window.PlayerHubMusic.busy()) return false; // a song is playing or importing
+      if (window.PlayerHubDJ && window.PlayerHubDJ.busy && window.PlayerHubDJ.busy()) return false; // a DJ deck is playing
       return !(window.PlayerHubGames && window.PlayerHubGames.busy && window.PlayerHubGames.busy());
     };
     var tryReload = function () { if (needReload && !reloaded && safeToReload()) { reloaded = true; location.reload(); } };

@@ -32,8 +32,7 @@
     var e = prefs.eq || {}, g = Array.isArray(e.gains) && e.gains.length === EQ_BANDS.length ? e.gains.map(function (x) { x = Math.round(+x || 0); return Math.max(-12, Math.min(12, x)); }) : [0, 0, 0, 0, 0, 0, 0, 0];
     return { on: !!e.on, preset: typeof e.preset === "string" ? e.preset : "flat", gains: g };
   })();
-  M.dj = (function () { var d = prefs.dj || {}, f = d.fade == null ? 6 : Math.round(+d.fade || 0); return { on: !!d.on, fade: Math.max(0, Math.min(12, f)) }; })();
-  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: M.shuffle, repeat: M.repeat, eq: { on: M.eq.on, preset: M.eq.preset, gains: M.eq.gains }, dj: { on: M.dj.on, fade: M.dj.fade } })); } catch (e) {} }
+  function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: M.shuffle, repeat: M.repeat, eq: { on: M.eq.on, preset: M.eq.preset, gains: M.eq.gains } })); } catch (e) {} }
 
   // ---------- storage on this device ----------
   var dbp = null;
@@ -66,6 +65,7 @@
     return getAll("meta").then(function (list) {
       M.songs = list.sort(function (a, b) { return a.title.localeCompare(b.title, undefined, { sensitivity: "base" }); });
       M.loaded = true; usage(); render();
+      try { window.dispatchEvent(new Event("playerhub-music-library")); } catch (e) {} // the DJ app shares this library
     }).catch(function () { M.loaded = true; M.noStore = true; render(); });
   }
   function usage() {
@@ -135,13 +135,11 @@
   }
 
   // ---------- player ----------
-  // "audio" is the deck you hear and see. In DJ mode a second deck ("other") plays the next song so the two can be blended.
   var audio = new Audio(); audio.preload = "auto";
-  var other = null, otherUrl = null;
   var curUrl = null, unlocked = false, loadSeq = 0;
   var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
   function unlockEl(el) { if (!el || el._unlocked) return; el._unlocked = true; try { if (!el.getAttribute("src")) { el.src = SILENT; var p = el.play(); if (p && p.catch) p.catch(function () {}); } } catch (e) {} }
-  function unlock() { if (!unlocked) { unlocked = true; unlockEl(audio); } if (M.dj.on) unlockEl(otherDeck()); }
+  function unlock() { if (!unlocked) { unlocked = true; unlockEl(audio); } }
   function playEl(el) { try { var p = el.play(); if (p && p.catch) p.catch(function () { if (el === audio) { M.playing = false; paintNow(); } }); } catch (e) {} }
   function songUrl(d, s) { return URL.createObjectURL(new Blob([d.buf], { type: d.type || s.type || "audio/mpeg" })); }
   function order(list, startK) {
@@ -154,16 +152,14 @@
     keys = keys.filter(function (k) { return byKey(k); });
     if (!keys.length) { toast("None of these songs are on this device yet"); return; }
     unlock();
-    if (needRoute() && !routeOn()) { M.eq.on = false; M.dj.on = false; savePrefs(); }
-    var mixIt = canMix();
+    if (needRoute() && !routeOn()) { M.eq.on = false; savePrefs(); }
     M.base = keys.slice(); M.queueName = name || "";
     M.queue = order(keys, startK || (M.shuffle ? null : keys[0]));
     var at = M.shuffle ? 0 : Math.max(0, M.queue.indexOf(startK));
-    if (mixIt) startMix(at); else loadAt(at, true);
+    loadAt(at, true);
   }
   function loadAt(i, autoplay) {
     var k = M.queue[i], s = byKey(k); if (!s) return;
-    endMix(true);
     M.qi = i; M.cur = s; var my = ++loadSeq;
     getOne("data", k).then(function (d) {
       if (my !== loadSeq) return;
@@ -177,7 +173,7 @@
     render();
   }
   function stop() {
-    loadSeq++; endMix(true);
+    loadSeq++;
     try { audio.pause(); } catch (e) {} M.cur = null; M.qi = -1; M.playing = false; M.full = false;
     if (curUrl) { try { URL.revokeObjectURL(curUrl); } catch (e) {} curUrl = null; } audio.removeAttribute("src"); render();
   }
@@ -186,12 +182,7 @@
     if (audio.paused) {
       if (needRoute()) routeOn();
       playEl(audio);
-      if (M.mix && M.mix.manual && M.mix.el) playEl(M.mix.el);
-    } else {
-      if (M.mix && !M.mix.manual) endMix(true);
-      audio.pause();
-      if (M.mix && M.mix.manual && M.mix.el) try { M.mix.el.pause(); } catch (e) {}
-    }
+    } else audio.pause();
   }
   // Where "next" goes (and reshuffles at the end of the list); -1 means stop.
   function nextIndex(auto) {
@@ -203,7 +194,7 @@
     }
     return i;
   }
-  function go(i) { if (canMix()) startMix(i); else loadAt(i, true); }
+  function go(i) { loadAt(i, true); }
   function next(auto) {
     if (!M.queue.length) return;
     if (auto && M.repeat === "one") { audio.currentTime = 0; playEl(audio); return; }
@@ -213,7 +204,7 @@
   }
   function prev() {
     if (!M.queue.length) return;
-    if (audio.currentTime > 3 || M.qi <= 0 && M.repeat !== "all") { endMix(true); audio.currentTime = 0; return; }
+    if (audio.currentTime > 3 || M.qi <= 0 && M.repeat !== "all") { audio.currentTime = 0; return; }
     go(M.qi - 1 < 0 ? M.queue.length - 1 : M.qi - 1);
   }
   function setShuffle(on) {
@@ -234,34 +225,25 @@
       try { ms.setActionHandler("seekto", function (d) { if (d && d.seekTime != null) audio.currentTime = d.seekTime; }); } catch (e) {}
     } catch (e) {}
   }
-  function onPlay() { if (this !== audio || audio.src === SILENT) return; M.playing = true; routeWake(); paintNow(); }
+  function onPlay() { if (this !== audio || audio.src === SILENT) return; M.playing = true; routeWake(); paintNow(); if (window.PlayerHubDJ && window.PlayerHubDJ.pauseAll) window.PlayerHubDJ.pauseAll(); }
   function onPause() { if (this !== audio) return; M.playing = false; paintNow(); }
   function onEnded() {
     if (this !== audio || audio.src === SILENT || !M.cur) return;
-    if (M.mix && M.mix.manual) { if (M.mix.el && M.mix.ready) finishManual(); else { endMix(true); next(true); } return; }
     next(true);
   }
   function onTime() {
     if (this !== audio) return;
     paintTime();
-    // DJ mode: start blending into the next song before this one ends.
-    if (!M.dj.on || M.mix || M.mixWait || !M.cur || audio.paused || !eqSrcOf(audio)) return;
-    var d = audio.duration, f = fadeLen();
-    if (!f || !d || !isFinite(d) || d < f * 2 + 2) return;
-    if (d - audio.currentTime > f) return;
-    if (M.repeat === "one") return;
-    if (M.qi + 1 >= M.queue.length && M.repeat === "off") return;
-    next(false);
   }
   var AUDIO_EVENTS = { play: onPlay, pause: onPause, ended: onEnded, timeupdate: onTime, loadedmetadata: onTime };
   function bindAudio(a, on) { for (var ev in AUDIO_EVENTS) { if (on) a.addEventListener(ev, AUDIO_EVENTS[ev]); else a.removeEventListener(ev, AUDIO_EVENTS[ev]); } }
   bindAudio(audio, true);
 
-  // ---------- sound routing (equalizer + DJ) ----------
-  // Songs go through Web Audio only while the equalizer or DJ mode is on. With both off, the song is handed back
-  // to a plain player (same spot, same play/pause), so nothing changes when you don't use them.
+  // ---------- sound routing (equalizer) ----------
+  // Songs go through Web Audio only while the equalizer is on. With it off, the song is handed back
+  // to a plain player (same spot, same play/pause), so nothing changes when you don't use it.
   var eqCtx = null, eqPre = null, eqFilters = [];
-  function needRoute() { return M.eq.on || M.dj.on; }
+  function needRoute() { return M.eq.on; }
   function eqSrcOf(el) { return el && el._src; }
   function dbToGain(db) { return Math.pow(10, db / 20); }
   function eqBuild() {
@@ -295,28 +277,13 @@
     catch (e) { el._src = null; el._g = null; return false; }
   }
   function setGain(el, v) { if (!el || !el._g) return; var g = el._g.gain; try { g.cancelScheduledValues(0); } catch (e) {} g.value = v; }
-  function fadeGain(el, from, to, sec) {
-    if (!el || !el._g) return;
-    var g = el._g.gain, n = 32, c = new Float32Array(n);
-    for (var i = 0; i < n; i++) { var x = i / (n - 1); c[i] = to > from ? Math.sin(x * Math.PI / 2) : Math.cos(x * Math.PI / 2); }
-    try { g.cancelScheduledValues(0); g.value = from; g.setValueCurveAtTime(c, eqCtx.currentTime + 0.02, sec); }
-    catch (e) { g.value = to; }
-  }
   function routeWake() { if (eqCtx && eqSrcOf(audio) && eqCtx.state !== "running") { try { var p = eqCtx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} } }
-  function otherDeck() {
-    if (!other) { other = new Audio(); other.preload = "auto"; bindAudio(other, true); } // its events count once it becomes the deck you hear
-    return other;
-  }
   function routeOn() { // call from a tap, so the browser lets the sound start
     if (!routeEl(audio)) return false;
-    if (M.dj.on && !routeEl(otherDeck())) return false;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
     eqApply(); routeWake(); return true;
   }
   function routeOff() {
-    endMix(true);
-    if (other) { bindAudio(other, false); try { other.pause(); } catch (e) {} other.removeAttribute("src"); other = null; }
-    if (otherUrl) { try { URL.revokeObjectURL(otherUrl); } catch (e) {} otherUrl = null; }
     if (!audio._src) return;
     try { audio._src.disconnect(); } catch (e) {}
     // A player that has been routed through Web Audio can't go back, so swap in a fresh one at the same spot.
@@ -335,7 +302,7 @@
   }
   function routeAfterChange() {
     if (needRoute()) {
-      if (!routeOn()) { M.eq.on = false; M.dj.on = false; savePrefs(); toast("This browser can't run the equalizer or DJ mode"); routeOff(); render(); return false; }
+      if (!routeOn()) { M.eq.on = false; savePrefs(); toast("This browser can't run the equalizer"); routeOff(); render(); return false; }
       eqApply();
     } else { eqApply(); routeOff(); }
     return true;
@@ -355,148 +322,14 @@
   function bandLabel(f) { return f >= 1000 ? (f / 1000) + "k" : String(f); }
   function dbText(v) { return (v > 0 ? "+" : "") + v + " dB"; }
 
-  // ---------- DJ mode ----------
-  // Two decks. Skipping, picking a song, or reaching the end of a song blends into the next one over the crossfade
-  // time (equal-power curve, so the volume doesn't dip). The crossfader lets you blend by hand.
-  var mixSeq = 0, mixTick = null;
-  function fadeLen() { return Math.max(0, Math.min(12, M.dj.fade | 0)); }
-  function canMix() { return M.dj.on && fadeLen() > 0 && !!M.cur && !audio.paused && audio.src !== SILENT && !!eqSrcOf(audio); }
-  function djSetOn(on) {
-    M.dj.on = !!on;
-    if (!on) endMix(true);
-    if (window.PlayerHubDJ) window.PlayerHubDJ.setOn(M.dj.on);
-    if (routeAfterChange()) { if (M.dj.on) unlockEl(otherDeck()); savePrefs(); }
-    render();
-  }
-  // Load song i on the spare deck; calls back with the deck when it's ready.
-  function cue(i, cb) {
-    var k = M.queue[i], s = byKey(k), my = ++mixSeq; if (!s) { cb(null); return; }
-    var el = otherDeck();
-    if (!routeEl(el)) { cb(null); return; }
-    getOne("data", k).then(function (d) {
-      if (my !== mixSeq) return;
-      if (!d) { toast("That song is missing on this device"); cb(null); return; }
-      if (otherUrl) { try { URL.revokeObjectURL(otherUrl); } catch (e) {} }
-      otherUrl = songUrl(d, s); setGain(el, 0); el.src = otherUrl;
-      cb(el, s);
-    }).catch(function () { toast("Couldn't play that song"); cb(null); });
-  }
-  function swapDecks(el, i, s) {
-    var old = audio, oldUrl = curUrl;
-    audio = el; curUrl = otherUrl; other = old; otherUrl = oldUrl;
-    M.qi = i; M.cur = s; M.playing = !audio.paused;
-    setSession();
-    return old;
-  }
-  // Automatic blend into song i (skip, pick a song, or the end of the current song).
-  function startMix(i) {
-    var f = fadeLen();
-    endMix(true);
-    if (!canMix()) { loadAt(i, true); return; }
-    M.mixWait = true; loadSeq++;
-    var fromSong = M.cur;
-    cue(i, function (el, s) {
-      M.mixWait = false;
-      if (!el) { loadAt(i, true); return; }
-      playEl(el);
-      var old = swapDecks(el, i, s);
-      fadeGain(el, 0, 1, f); fadeGain(old, 1, 0, f);
-      var started = eqCtx.currentTime;
-      M.mix = { manual: false, old: old, from: fromSong, start: started, len: f };
-      M.mix.timer = setTimeout(function () { endMix(false); }, f * 1000 + 150);
-      startTick(); render();
-    });
-    render();
-  }
-  // Finish (or, for a hand blend, cancel) whatever blend is going on. snap=true jumps straight to the end.
-  function endMix(snap) {
-    var m = M.mix; M.mixWait = false;
-    if (!m) { mixSeq++; return; }
-    M.mix = null; mixSeq++; stopTick();
-    if (m.timer) clearTimeout(m.timer);
-    if (m.manual) {
-      setGain(audio, 1);
-      if (m.el) { try { m.el.pause(); } catch (e) {} setGain(m.el, 0); }
-    } else {
-      setGain(audio, 1);
-      if (m.old) { try { m.old.pause(); } catch (e) {} setGain(m.old, 0); }
-    }
-    if (!snap) render(); else paintMix();
-  }
-  // Crossfader by hand: 0 = the song playing now, 100 = the next song.
-  function xfInput(v) {
-    v = Math.max(0, Math.min(1, v));
-    if (M.mix && !M.mix.manual) return;
-    if (!M.mix) {
-      if (v <= 0) return;
-      if (!M.dj.on || !M.cur || !eqSrcOf(audio)) return;
-      var i = peekNext();
-      if (i < 0) { toast("There's no next song in this list"); paintMix(); return; }
-      var m = M.mix = { manual: true, idx: i, pos: v, el: null, song: byKey(M.queue[i]), ready: false };
-      cue(i, function (el, s) {
-        if (M.mix !== m) return;
-        if (!el) { M.mix = null; setGain(audio, 1); paintMix(); return; }
-        m.el = el; m.song = s; m.ready = true;
-        xfGains(m.pos);
-        if (!audio.paused) playEl(el);
-        if (m.pos >= 1 && !M.xfHeld) finishManual();
-      });
-      paintMix(); return;
-    }
-    M.mix.pos = v; xfGains(v);
-  }
-  function xfGains(v) { var m = M.mix; setGain(audio, Math.cos(v * Math.PI / 2)); if (m && m.el) setGain(m.el, Math.sin(v * Math.PI / 2)); }
-  function xfRelease(v) {
-    var m = M.mix; if (!m || !m.manual) return;
-    if (v >= 1) { if (m.ready) finishManual(); }
-    else if (v <= 0) endMix(true);
-  }
-  function finishManual() {
-    var m = M.mix; if (!m || !m.manual || !m.el) return;
-    M.mix = null; mixSeq++;
-    if (m.el.paused && (!audio.paused || audio.ended)) playEl(m.el);
-    var old = swapDecks(m.el, m.idx, m.song);
-    setGain(audio, 1); try { old.pause(); } catch (e) {} setGain(old, 0);
-    render();
-  }
-  function peekNext() {
-    if (M.qi + 1 < M.queue.length) return M.qi + 1;
-    return M.repeat === "off" || !M.queue.length ? -1 : 0;
-  }
-  function startTick() { stopTick(); mixTick = setInterval(paintMix, 120); }
-  function stopTick() { if (mixTick) { clearInterval(mixTick); mixTick = null; } }
-  function mixPos() {
-    var m = M.mix; if (!m) return 0;
-    if (m.manual) return m.pos;
-    return eqCtx ? Math.max(0, Math.min(1, (eqCtx.currentTime - m.start) / (m.len || 1))) : 1;
-  }
-  function paintMix() {
-    var x = $("muXfade"); if (!x) return;
-    if (M.mix && M.mix.manual && document.activeElement === x) return;
-    x.value = Math.round(mixPos() * 100);
-    x.disabled = !!(M.mix && !M.mix.manual);
-  }
-
   // ---------- drawing ----------
   function t(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2); }
   function songRow(s, attrs, extra) {
     var on = M.cur && M.cur.id === s.id;
     return '<div class="mu-row' + (on ? " on" : "") + '"><button type="button" class="mu-main" ' + attrs + '><span class="mu-art">' + (on && M.playing ? "&#9654;" : "&#9835;") + '</span><span class="mu-txt"><b>' + esc(s.title) + "</b><small>" + esc([s.artist, s.dur ? t(s.dur) : ""].filter(Boolean).join(" \u00b7 ")) + "</small></span></button>" + (extra || "") + "</div>";
   }
-  function djBtnHTML() { return '<button type="button" class="btn mu-djbtn' + (M.dj.on ? " on" : "") + '" data-u="dj" aria-pressed="' + (M.dj.on ? "true" : "false") + '">&#127911; DJ ' + (M.dj.on ? "On" : "Off") + "</button>"; }
-  function djPanelHTML() {
-    if (!M.dj.on) return "";
-    var m = M.mix, left, right, li, ri;
-    if (m && !m.manual) { li = "Fading out"; left = m.from; ri = "Fading in"; right = M.cur; }
-    else { li = "Now"; left = M.cur; ri = "Next"; var ni = m && m.manual ? m.idx : peekNext(); right = m && m.manual ? m.song : ni >= 0 ? byKey(M.queue[ni]) : null; }
-    var f = fadeLen();
-    return '<div class="mu-dj"><div class="mu-djdecks"><div class="mu-deck"><small>' + li + "</small><b>" + esc(left ? left.title : "") + '</b></div><div class="mu-deck b"><small>' + ri + "</small><b>" + esc(right ? right.title : "End of list") + "</b></div></div>" +
-      '<input id="muXfade" class="mu-xf" type="range" min="0" max="100" step="1" value="' + Math.round(mixPos() * 100) + '" aria-label="Crossfader"' + (m && !m.manual ? " disabled" : "") + ">" +
-      '<div class="mu-djrow"><span>Crossfade</span><input id="muFade" class="mu-fade" type="range" min="0" max="12" step="1" value="' + f + '" aria-label="Crossfade length"><span id="muFadeV">' + (f ? f + " s" : "Off") + "</span></div>" +
-      '<button type="button" class="btn primary sm mu-mixnow" data-u="mixnow"' + (right && !(m && !m.manual) ? "" : " disabled") + ">Mix into next song</button></div>";
-  }
   function songsHTML() {
-    var h = '<div class="mu-actions"><label class="btn primary mu-import">&#11015; Import from Files<input id="muFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" multiple hidden></label>' + djBtnHTML() + "</div>";
+    var h = '<div class="mu-actions"><label class="btn primary mu-import">&#11015; Import from Files<input id="muFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" multiple hidden></label></div>';
     h += '<div class="mu-used" id="muUsed">' + esc(usedText()) + "</div>";
     if (M.busy) h += '<div class="mu-busy" id="muBusy">' + esc(M.busy) + "</div>";
     if (M.noStore) return h + '<div class="empty">This browser can\'t save songs on the device.</div>';
@@ -585,7 +418,7 @@
   function fullHTML() {
     if (!M.full || !M.cur) return "";
     var d = audio.duration && isFinite(audio.duration) ? audio.duration : (M.cur.dur || 0);
-    return '<div class="mu-full' + (M.dj.on ? " dj" : "") + '"><button type="button" class="mu-down" data-u="closefull" aria-label="Close player">&#8964;</button>' +
+    return '<div class="mu-full"><button type="button" class="mu-down" data-u="closefull" aria-label="Close player">&#8964;</button>' +
       '<div class="mu-bigart">&#9835;</div><div class="mu-fulltitle"><b>' + esc(M.cur.title) + "</b><small>" + esc(M.cur.artist || M.queueName || "") + "</small></div>" +
       '<input id="muSeek" class="mu-seek" type="range" min="0" max="' + Math.max(1, Math.floor(d)) + '" step="1" value="' + Math.floor(audio.currentTime || 0) + '" aria-label="Seek">' +
       '<div class="mu-times"><span id="muCurT">' + t(audio.currentTime) + '</span><span id="muDurT">-' + t(d - (audio.currentTime || 0)) + "</span></div>" +
@@ -594,13 +427,11 @@
       '<button type="button" class="mu-btn huge" data-u="toggle" id="muBigPlay" aria-label="Play or pause">' + (M.playing ? "&#10074;&#10074;" : "&#9654;") + "</button>" +
       '<button type="button" class="mu-btn big" data-u="next" aria-label="Next">&#9197;</button>' +
       '<button type="button" class="mu-btn sm' + (M.repeat !== "off" ? " on" : "") + '" data-u="repeat" aria-label="Repeat">' + (M.repeat === "one" ? "&#128258;" : "&#128257;") + "</button></div>" +
-      '<div class="mu-pills"><button type="button" class="mu-eqbtn' + (M.eq.on ? " on" : "") + '" data-u="eq" aria-label="Equalizer"><span class="mu-eqic" aria-hidden="true"><i></i><i></i><i></i></span>Equalizer<small>' + esc(eqPresetName()) + "</small></button>" +
-      '<button type="button" class="mu-eqbtn' + (M.dj.on ? " on" : "") + '" data-u="dj" aria-pressed="' + (M.dj.on ? "true" : "false") + '">&#127911; DJ<small>' + (M.dj.on ? "On" : "Off") + "</small></button></div>" + (M.dj.on && window.PlayerHubDJ ? window.PlayerHubDJ.html() : djPanelHTML()) +
+      '<div class="mu-pills"><button type="button" class="mu-eqbtn' + (M.eq.on ? " on" : "") + '" data-u="eq" aria-label="Equalizer"><span class="mu-eqic" aria-hidden="true"><i></i><i></i><i></i></span>Equalizer<small>' + esc(eqPresetName()) + "</small></button></div>" +
       '<div class="mu-used">' + esc(M.repeat === "one" ? "Repeating this song" : M.repeat === "all" ? "Repeating all" : "") + (M.shuffle ? (M.repeat !== "off" ? " \u00b7 " : "") + "Shuffle on" : "") + "</div></div>";
   }
   function render() {
     var root = $("musicRoot"); if (!root || !H()) return;
-    if (window.PlayerHubDJ && window.PlayerHubDJ.busyPointer()) { M.djDirty = true; return; }
     var focus = document.activeElement && document.activeElement.id, pos = focus === "muSearch" ? document.activeElement.selectionStart : 0;
     var body;
     if (M.tab === "lists" && M.openList) {
@@ -608,12 +439,11 @@
       if (!p) { M.openList = null; M.edit = false; body = listsHTML(); } else body = playlistHTML(p);
     } else body = M.tab === "lists" ? listsHTML() : songsHTML();
     root.innerHTML = '<div class="seg mu-seg"><button type="button" class="seg-btn' + (M.tab === "songs" ? " on" : "") + '" data-u="tab" data-t="songs">Songs</button><button type="button" class="seg-btn' + (M.tab === "lists" ? " on" : "") + '" data-u="tab" data-t="lists">Playlists</button></div>' +
-      body + (M.dj.on && !M.full && window.PlayerHubDJ ? window.PlayerHubDJ.html() : "") + miniHTML() + sheetHTML() + fullHTML();
+      body + miniHTML() + sheetHTML() + fullHTML();
     root.classList.toggle("has-mini", !!M.cur);
     if (focus === "muSearch") { var s = $("muSearch"); if (s) { s.focus(); try { s.setSelectionRange(pos, pos); } catch (e) {} } }
     var n = $("muListName"); if (n && (M.newList || M.rename)) n.focus();
     paintTime();
-    if (window.PlayerHubDJ) window.PlayerHubDJ.mounted();
   }
   function paintNow() {
     var a = $("muMiniPlay"), b = $("muBigPlay"), g = M.playing ? "\u275a\u275a" : "\u25b6";
@@ -680,8 +510,6 @@
     if (u === "shuffle") { setShuffle(!M.shuffle); return; }
     if (u === "repeat") { cycleRepeat(); return; }
     if (u === "eq") { M.sheet = { type: "eq" }; render(); return; }
-    if (u === "dj") { var was = M.dj.on; djSetOn(!was); if (M.dj.on !== was) toast(M.dj.on ? "DJ mode on: songs blend into each other" : "DJ mode off"); return; }
-    if (u === "mixnow") { if (!M.cur) return; unlock(); if (needRoute()) routeOn(); next(false); return; }
     if (u === "eqpreset") { eqPreset(b.dataset.id); return; }
     if (u === "eqreset") { eqPreset("flat"); return; }
     if (u === "openfull") { M.full = true; render(); return; }
@@ -694,8 +522,6 @@
     root.addEventListener("input", function (e) {
       if (e.target.id === "muSearch") { M.q = e.target.value; render(); }
       if (e.target.id === "muSeek") { M.seeking = true; var c = $("muCurT"); if (c) c.textContent = t(+e.target.value); }
-      if (e.target.id === "muXfade") { M.xfHeld = true; xfInput(+e.target.value / 100); }
-      if (e.target.id === "muFade") { M.dj.fade = Math.max(0, Math.min(12, Math.round(+e.target.value || 0))); var fv = $("muFadeV"); if (fv) fv.textContent = M.dj.fade ? M.dj.fade + " s" : "Off"; }
       if (e.target.classList && e.target.classList.contains("mu-eq-sl")) {
         var bi = +e.target.dataset.b, v = Math.max(-12, Math.min(12, Math.round(+e.target.value || 0)));
         M.eq.gains[bi] = v; M.eq.preset = "custom"; eqApply();
@@ -706,8 +532,6 @@
     root.addEventListener("change", function (e) {
       if (e.target.id === "muEqOn") { eqSetOn(e.target.checked); return; }
       if (e.target.classList && e.target.classList.contains("mu-eq-sl")) savePrefs();
-      if (e.target.id === "muFade") savePrefs();
-      if (e.target.id === "muXfade") { M.xfHeld = false; xfRelease(+e.target.value / 100); }
     });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && needRoute() && !audio.paused) routeWake(); });
     root.addEventListener("change", function (e) { if (e.target.id === "muSeek") { audio.currentTime = +e.target.value; M.seeking = false; } });
@@ -724,14 +548,16 @@
     show: function () { if (!M.loaded) loadSongs(); else render(); },
     refresh: function () {
       var v = $("view-music"); if (!v || v.hidden) return;
-      if (window.PlayerHubDJ && (window.PlayerHubDJ.busyPointer() || window.PlayerHubDJ.picking())) return;
-      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek" || a.id === "muXfade" || a.id === "muFade" || (a.classList && /^(djt-)/.test(a.className)) || (a.classList && a.classList.contains("mu-eq-sl")))) return;
+      var a = document.activeElement; if (a && (a.id === "muListName" || a.id === "muSearch" || a.id === "muSeek" || (a.classList && a.classList.contains("mu-eq-sl")))) return;
       if (M.sheet && (M.sheet.type === "add" || M.sheet.type === "eq")) return;
       render();
     },
-    escape: function () { if (window.PlayerHubDJ && window.PlayerHubDJ.escape()) return true; if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
-    busy: function () { return !!M.busy || !!M.mix || (!!M.cur && !audio.paused); },
-    _m: M, get _audio() { return audio; }, _eq: function () { return { ctx: eqCtx ? eqCtx.state : null, routed: !!audio._src, gain: audio._g ? audio._g.gain.value : null, other: other ? { routed: !!other._src, paused: other.paused, gain: other._g ? other._g.gain.value : null } : null, mix: M.mix ? (M.mix.manual ? "manual" : "auto") : null, filters: eqFilters.map(function (n) { return n.gain.value; }) }; }, _import: importFiles, _render: render, _djPanel: function () { return djPanelHTML(); }, _ready: function () { return db(); }
+    escape: function () { if (M.sheet) { M.sheet = null; render(); return true; } if (M.full) { M.full = false; render(); return true; } return false; },
+    busy: function () { return !!M.busy || (!!M.cur && !audio.paused); },
+    pause: function () { try { if (!audio.paused) audio.pause(); } catch (e) {} },
+    songs: function () { return M.songs.slice(); },
+    loaded: function () { return M.loaded; },
+    _m: M, get _audio() { return audio; }, _eq: function () { return { ctx: eqCtx ? eqCtx.state : null, routed: !!audio._src, gain: audio._g ? audio._g.gain.value : null, filters: eqFilters.map(function (n) { return n.gain.value; }) }; }, _import: importFiles, _render: render, _ready: function () { return db(); }
   };
   if ($("musicRoot")) init(); else document.addEventListener("DOMContentLoaded", init);
 })();

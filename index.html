@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/png" href="favicon.png?v=2">
 <link rel="manifest" href="manifest.json?v=2">
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="styles.css?v=45">
 <script>(function(){var r=document.documentElement,I={space:"glass",nebula:"neon",eclipse:"dark",dark:"classic",light:"classic"},C={space:"#04050D",nebula:"#08040F",eclipse:"#000000",dark:"#0B0F17",light:"#F2F4F8"},t="space";try{var s=JSON.parse(localStorage.getItem("player_hub_v1")||"{}")||{};if(I[s.theme]&&!(s.theme==="dark"&&s.themeV!==2))t=s.theme;}catch(e){}r.setAttribute("data-theme",t);r.setAttribute("data-icons",I[t]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",C[t]);})();</script>
 </head>
 <body>
@@ -46,6 +46,7 @@
       <button class="app" type="button" data-go="weather"><span class="app-ic ic-wx">&#9925;</span><span class="app-nm">Weather</span></button>
       <button class="app" type="button" data-go="notes"><span class="app-ic ic-notes"><span class="notes-ic"><i></i><i></i><i></i></span></span><span class="app-nm">Notes</span></button>
       <button class="app" type="button" data-go="music"><span class="app-ic ic-music">&#9835;</span><span class="app-nm">Music</span></button>
+      <button class="app" type="button" data-go="dj"><span class="app-ic ic-dj">&#127911;</span><span class="app-nm">DJ</span></button>
       <button class="app" type="button" data-go="calc"><span class="app-ic ic-calc"><span class="calc-ic"><i></i><i></i><i></i><i class="o"></i></span></span><span class="app-nm">Calculator</span></button>
       <button class="app" type="button" data-go="games"><span class="app-ic ic-games">&#127918;</span><span class="app-nm">Games</span></button>
       <button class="app" type="button" data-go="friends"><span class="app-ic ic-friends">&#128101;<span class="app-badge" id="homeFriendsBadge" hidden></span></span><span class="app-nm">Friends</span></button>
@@ -224,6 +225,11 @@
     <div id="musicRoot"></div>
   </section>
 
+  <!-- ============ DJ ============ -->
+  <section class="view" id="view-dj" aria-label="DJ" hidden>
+    <div id="djRoot"></div>
+  </section>
+
   <!-- ============ CALCULATOR ============ -->
   <section class="view" id="view-calc" aria-label="Calculator" hidden>
     <div class="calc">
@@ -308,7 +314,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore-compat.js"></script>
 <script src="stars.js?v=2"></script>
 <script src="ui-sound.js?v=1"></script>
-<script src="app.js?v=41"></script>
+<script src="app.js?v=42"></script>
 <script src="sync.js?v=12"></script>
 <script src="games.js?v=6"></script>
 <script src="friends.js?v=9"></script>
@@ -317,7 +323,7 @@
 <script src="notify.js?v=2"></script>
 <script src="calc.js?v=2"></script>
 <script src="memos.js?v=2"></script>
-<script src="dj-table.js?v=2"></script>
-<script src="music.js?v=6"></script>
+<script src="music.js?v=7"></script>
+<script src="dj.js?v=1"></script>
 </body>
 </html>
