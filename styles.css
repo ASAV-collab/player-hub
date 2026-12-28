@@ -1017,7 +1017,7 @@ html[data-theme="light"] .fsheet-add{background:rgba(0,0,0,.08);color:#111}
 /* ---------- DJ app (its own app now): transition colors, beats, hot cues, keys, song list ---------- */
 .ic-dj{background:linear-gradient(180deg,#22D3EE,#7C3AED);color:#fff;font-size:34px}
 html[data-icons="dark"] .ic-dj{color:#A78BFA}
-@media (min-width:1024px){ body:has(#view-dj:not([hidden])) #main{max-width:1440px} }
+@media (min-width:1024px){ body:has(#view-dj:not([hidden])) #main{max-width:1440px} #view-dj.view{max-width:1360px;padding:10px;background:none;border:0;box-shadow:none} #view-dj .djt{max-width:none;margin:0} }
 #djRoot{display:flex;flex-direction:column;padding-bottom:16px}
 #djRoot .djt{margin-top:4px}
 .djt{--z-play:#22C55E;--z-ready:#FACC15;--z-mix:#F97316;--z-end:#EF4444;--z-cued:#3B82F6;--z-trans:#A855F7}

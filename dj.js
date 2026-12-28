@@ -530,7 +530,7 @@
   function kb(k) { return S.hints ? '<kbd class="djt-kbd">' + esc(k) + "</kbd>" : ""; }
   function hotHTML(dk) {
     return dk.hot.map(function (h, i) {
-      return '<button type="button" class="djt-hot' + (h != null ? " set" : "") + '" style="--hc:' + HOT_COLORS[i] + '" data-dj="hot" data-i="' + i + '" data-d="' + dk.id + '" title="Hot cue ' + (i + 1) + (h != null ? " at " + fmt(h) + " (Shift+click to clear)" : " (click to set)") + '">' + (i + 1) + kb(KEYS[dk.id].hot[i]) + "</button>";
+      return '<button type="button" class="djt-hot' + (h != null ? " set" : "") + '" style="--hc:' + HOT_COLORS[i] + '" data-dj="hot" data-i="' + i + '" data-d="' + dk.id + '" title="Hot cue ' + (i + 1) + (h != null ? " at " + fmt(h) + " (Shift+click to clear)" : " (click to set)") + '">' + (i + 1) + (KEYS[dk.id].hot[i] !== String(i + 1) ? kb(KEYS[dk.id].hot[i]) : "") + "</button>";
     }).join("");
   }
   function deckHTML(dk) {
@@ -703,7 +703,8 @@
     else {
       var r = remaining(live), toMix = r - mixLead(), oReady = o.buf && !o.done;
       if (z === "play") { text = "Deck " + live.id + " playing" + (oReady ? ". Deck " + o.id + " is loaded" : ". Load the next song on Deck " + o.id + " any time"); time = "Mix in " + fmt(toMix) + (bars(toMix, live) ? " \u00b7 " + bars(toMix, live) + " bars" : ""); fill = 0; }
-      else if (z === "ready") { text = oReady ? (o.playing ? "Get ready: Deck " + o.id + " is running, bring it in soon" : "Get ready: cue Deck " + o.id + " and press Sync (" + KEYS[o.id].sync + ")") : "Get ready: load the next song on Deck " + o.id + " (" + KEYS[o.id].load + ")"; time = "Mix in " + fmt(toMix); fill = 1 - toMix / READY_LEAD; }
+      else if (z === "ready") { var synced = o.bpm > 0 && live.bpm > 0 && Math.abs(liveBpm(o) - liveBpm(live)) < 0.15;
+        text = oReady ? (o.playing ? "Get ready: Deck " + o.id + " is running, bring it in soon" : synced ? "Get ready: Deck " + o.id + " is synced. Start it when the light turns orange" : "Get ready: cue Deck " + o.id + " and press Sync (" + KEYS[o.id].sync + ")") : "Get ready: load the next song on Deck " + o.id + " (" + KEYS[o.id].load + ")"; time = "Mix in " + fmt(toMix); fill = 1 - toMix / READY_LEAD; }
       else if (z === "mix") { text = oReady ? "Mix now: start Deck " + o.id + " and move the crossfader, or press T" : "Mix now: load a song on Deck " + o.id + " fast!"; time = fmt(r) + " left"; fill = 1 - (r - END_LEN) / S.blend; }
       else { text = "Deck " + live.id + " is ending: move the crossfader to " + o.id + " now"; time = fmt(r) + " left"; fill = 1; }
     }
