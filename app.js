@@ -496,35 +496,18 @@
       var on = dayFinished(k), fut = k > t, l = tasksDueOn(k), dn = l.filter(function (x) { return isDone(x.id, k); }).length;
       if (on) n++;
       var lab = dateOf(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-      return '<button type="button" class="twk-day' + (on ? " on" : "") + (k === t ? " today" : "") + (fut ? " off" : "") + '" data-wk="' + k + '"' + (fut ? " disabled" : "") +
-        ' aria-pressed="' + on + '" aria-label="' + esc(lab + (on ? ", all done" : l.length ? ", " + dn + " of " + l.length + " done" : ", no tasks")) + '">' +
-        '<span class="wd">' + WD[i] + '</span><span class="bx">&#10003;</span><span>' + dateOf(k).getDate() + "</span><small>" + (l.length && !fut ? dn + "/" + l.length : "&nbsp;") + "</small></button>";
+      return '<div class="twk-day' + (on ? " on" : "") + (k === t ? " today" : "") + (fut ? " off" : "") + '" role="img" aria-label="' + esc(lab + (on ? ", all done" : l.length ? ", " + dn + " of " + l.length + " done" : ", no tasks")) + '">' +
+        '<span class="wd">' + WD[i] + '</span><span class="bx">&#10003;</span><span>' + dateOf(k).getDate() + "</span><small>" + (l.length && !fut ? dn + "/" + l.length : "&nbsp;") + "</small></div>";
     }).join("");
     $("twkTitle").textContent = twkOff === 0 ? "This week" : twkOff === -1 ? "Last week" : md(ks[0]) + " \u2013 " + md(ks[6]);
     $("twkScore").textContent = n + " out of 7 days";
     $("twkNext").disabled = twkOff >= 0;
     $("twkPrev").disabled = twkOff <= -52;
     var s = streak();
-    $("twkSub").innerHTML = (s ? '<span class="hot">&#128293; ' + s + "-day hot streak</span> &middot; " : "") + "A day checks itself off when all its tasks are done. Tap a day to check off all of its tasks.";
+    $("twkSub").innerHTML = (s ? '<span class="hot">&#128293; ' + s + "-day hot streak</span> &middot; " : "") + "A day checks itself off once you finish all of its tasks.";
   }
   $("twkPrev").addEventListener("click", function () { twkOff--; renderTaskWeek(); });
   $("twkNext").addEventListener("click", function () { if (twkOff < 0) { twkOff++; renderTaskWeek(); } });
-  $("twkRow").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-wk]"); if (!b || b.disabled) return;
-    var k = b.dataset.wk; if (k > todayKey()) return;
-    var l = tasksDueOn(k);
-    if (!l.length) { toast("No tasks on that day"); return; }
-    var on = !dayFinished(k);
-    l.forEach(function (x) {
-      var d = doneList(k).slice(), i = d.indexOf(x.id);
-      if (on && i < 0) d.push(x.id);
-      if (!on && i >= 0) d.splice(i, 1);
-      if (d.length) state.done[k] = d; else delete state.done[k];
-    });
-    save(); renderTasks(); renderCard();
-    if (currentTab === "home") renderHome();
-    toast(on ? "Checked off every task for " + dateOf(k).toLocaleDateString(undefined, { weekday: "long" }) : "Unchecked that day's tasks");
-  });
   function laterRow(x) {
     return '<div class="row task later" data-id="' + esc(x.id) + '"><span class="cbox later-ic" aria-hidden="true">&#128197;</span>' +
       '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + esc(repeatLabel(x)) + "</div></div>" +
