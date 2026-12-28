@@ -273,11 +273,25 @@
     save();
   }
   function dayHasDone(k) { return doneList(k).length > 0; }
+  // a day is finished when every task on it is ticked (tasks added later don't count for earlier days)
+  function tasksDueOn(k) { return tasksOn(k).filter(function (x) { return !x.since || x.since <= k; }); }
+  function dayFinished(k) {
+    var l = tasksDueOn(k);
+    return l.length > 0 && l.every(function (x) { return isDone(x.id, k); });
+  }
+  // hot streak: finished days in a row (days with no tasks on them are skipped)
   function streak() {
-    var d = new Date();
-    if (!dayHasDone(keyOf(d))) d.setDate(d.getDate() - 1);
+    var d = new Date(), first = Object.keys(state.done).sort()[0];
+    if (!first) return 0;
+    if (!dayFinished(keyOf(d))) d.setDate(d.getDate() - 1);
     var n = 0;
-    while (dayHasDone(keyOf(d)) && n < 10000) { n++; d.setDate(d.getDate() - 1); }
+    for (var i = 0; i < 3660; i++) {
+      var k = keyOf(d);
+      if (k < first) break;
+      if (dayFinished(k)) n++;
+      else if (tasksDueOn(k).length) break;
+      d.setDate(d.getDate() - 1);
+    }
     return n;
   }
   // which tasks belong on a day: every-day tasks, tasks set to that weekday, and one-day tasks for that date
@@ -465,7 +479,52 @@
     }).join("") + otherHTML;
     $("tasksEmpty").hidden = state.tasks.length > 0;
     $("taskSummary").textContent = doneTodayCount() + " of " + todayList.length + " done today  \u00B7  " + streak() + "-day streak";
+    renderTaskWeek();
   }
+  // ---------- week: Sunday to Saturday ----------
+  var twkOff = 0;
+  function weekKeys(off) {
+    var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - d.getDay() + off * 7);
+    var out = [];
+    for (var i = 0; i < 7; i++) { out.push(keyOf(d)); d.setDate(d.getDate() + 1); }
+    return out;
+  }
+  function renderTaskWeek() {
+    var ks = weekKeys(twkOff), t = todayKey(), n = 0;
+    var md = function (k) { return dateOf(k).toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+    $("twkRow").innerHTML = ks.map(function (k, i) {
+      var on = dayFinished(k), fut = k > t, l = tasksDueOn(k), dn = l.filter(function (x) { return isDone(x.id, k); }).length;
+      if (on) n++;
+      var lab = dateOf(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+      return '<button type="button" class="twk-day' + (on ? " on" : "") + (k === t ? " today" : "") + (fut ? " off" : "") + '" data-wk="' + k + '"' + (fut ? " disabled" : "") +
+        ' aria-pressed="' + on + '" aria-label="' + esc(lab + (on ? ", all done" : l.length ? ", " + dn + " of " + l.length + " done" : ", no tasks")) + '">' +
+        '<span class="wd">' + WD[i] + '</span><span class="bx">&#10003;</span><span>' + dateOf(k).getDate() + "</span><small>" + (l.length && !fut ? dn + "/" + l.length : "&nbsp;") + "</small></button>";
+    }).join("");
+    $("twkTitle").textContent = twkOff === 0 ? "This week" : twkOff === -1 ? "Last week" : md(ks[0]) + " \u2013 " + md(ks[6]);
+    $("twkScore").textContent = n + " out of 7 days";
+    $("twkNext").disabled = twkOff >= 0;
+    $("twkPrev").disabled = twkOff <= -52;
+    var s = streak();
+    $("twkSub").innerHTML = (s ? '<span class="hot">&#128293; ' + s + "-day hot streak</span> &middot; " : "") + "A day checks itself off when all its tasks are done. Tap a day to check off all of its tasks.";
+  }
+  $("twkPrev").addEventListener("click", function () { twkOff--; renderTaskWeek(); });
+  $("twkNext").addEventListener("click", function () { if (twkOff < 0) { twkOff++; renderTaskWeek(); } });
+  $("twkRow").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-wk]"); if (!b || b.disabled) return;
+    var k = b.dataset.wk; if (k > todayKey()) return;
+    var l = tasksDueOn(k);
+    if (!l.length) { toast("No tasks on that day"); return; }
+    var on = !dayFinished(k);
+    l.forEach(function (x) {
+      var d = doneList(k).slice(), i = d.indexOf(x.id);
+      if (on && i < 0) d.push(x.id);
+      if (!on && i >= 0) d.splice(i, 1);
+      if (d.length) state.done[k] = d; else delete state.done[k];
+    });
+    save(); renderTasks(); renderCard();
+    if (currentTab === "home") renderHome();
+    toast(on ? "Checked off every task for " + dateOf(k).toLocaleDateString(undefined, { weekday: "long" }) : "Unchecked that day's tasks");
+  });
   function laterRow(x) {
     return '<div class="row task later" data-id="' + esc(x.id) + '"><span class="cbox later-ic" aria-hidden="true">&#128197;</span>' +
       '<div class="rtext"><span class="rtitle">' + esc(x.title) + '</span><div class="rmeta">' + esc(repeatLabel(x)) + "</div></div>" +
@@ -591,7 +650,7 @@
         var days = [], date = "";
         if (rpt === "days") { days = pickDays.slice().sort(); if (!days.length) return err("Pick at least one day."); if (days.length === 7) days = []; }
         if (rpt === "once") { date = m.querySelector("#tOnce").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err("Please pick a day."); }
-        var rec = x || { id: uid() };
+        var rec = x || { id: uid(), since: todayKey() };
         rec.title = title; rec.type = type; rec.duration = dur; rec.folder = folder; rec.remindAt = remindAt;
         if (days.length) rec.days = days; else delete rec.days;
         if (date) rec.date = date; else delete rec.date;
@@ -1130,13 +1189,14 @@
     var calIc = (BUILTIN || {})["b:cal"]; // may be inside a folder, so look it up on the icon itself
     if (calIc) { calIc.querySelector(".cal-mon").textContent = DAYS[now.getDay()].slice(0, 3).toUpperCase(); calIc.querySelector(".cal-day").textContent = String(now.getDate()); }
     var dn = doneTodayCount(), tot = todaysTasks().length;
-    // three small widgets: Money total, Weather, Daily Task (tap each to open its app)
+    // three small widgets: Money total, Weather, Weekly Task (tap each to open its app)
+    var wkDone = 0, wkDots = weekKeys(0).map(function (k) { var on = dayFinished(k); if (on) wkDone++; return '<i class="' + (on ? "on" : "") + (k === todayKey() ? " now" : "") + '"></i>'; }).join("");
     var wx = window.PlayerHubWeather && window.PlayerHubWeather.summary ? window.PlayerHubWeather.summary() : null;
     var left = tot - dn;
     $("homeWidget").innerHTML =
       '<button type="button" class="hwd hwd-money" data-hw="card"><span class="hwd-lbl">&#128176; Money</span><b class="hwd-big" id="hwMoney">' + money(totalBalance()) + '</b><span class="hwd-sub">' + state.banks.length + " account" + (state.banks.length === 1 ? "" : "s") + "</span></button>" +
       '<button type="button" class="hwd hwd-wx" data-hw="weather"><span class="hwd-lbl">' + (wx ? esc(wx.name) : "&#9925; Weather") + '</span><b class="hwd-big">' + (wx ? wx.icon + " " + wx.temp : "&#9925;") + '</b><span class="hwd-sub">' + (wx ? esc(wx.text) : "Tap to set up") + "</span></button>" +
-      '<button type="button" class="hwd hwd-task" data-hw="tasks"><span class="hwd-lbl">&#9989; Daily Task</span><b class="hwd-big">' + (tot ? (left ? left + " left" : "All done") : "\u2014") + '</b><span class="hwd-sub">' + dn + "/" + tot + " &middot; &#128293; " + streak() + "</span></button>";
+      '<button type="button" class="hwd hwd-task" data-hw="tasks" aria-label="Weekly Task, ' + wkDone + ' out of 7 days this week"><span class="hwd-lbl">&#9989; Weekly Task</span><b class="hwd-big">' + wkDone + '/7 days</b><span class="hwd-sub hwd-wk">' + wkDots + " &#128293; " + streak() + "</span></button>";
     if (window.PlayerHubWeather && window.PlayerHubWeather.prefetch) window.PlayerHubWeather.prefetch();
     renderCustomApps();
   }

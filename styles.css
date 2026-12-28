@@ -132,6 +132,22 @@ html[data-theme="light"] .total-lbl{color:#047857}
 .alarm-stop{margin-top:10px;animation:alarmPulse 1s ease-in-out infinite}
 @keyframes alarmPulse{50%{filter:brightness(1.25)}}
 .day-summary{font-size:13px;color:var(--muted);margin:-4px 0 10px}
+.twk{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:10px;margin:0 0 12px}
+.twk-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.twk-head b{font-size:16px}
+.twk-score{font-size:14px;font-weight:700;color:var(--green2)}
+.twk-nav{margin-left:auto;display:flex;gap:4px}
+.twk-nav button:disabled{opacity:.35}
+.twk-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.twk-day{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 1px;border-radius:12px;border:1.5px solid var(--line2);background:var(--card);font-size:12px;color:var(--muted);cursor:pointer;text-align:center}
+.twk-day .wd{font-weight:700;color:var(--text,inherit)}
+.twk-day .bx{width:28px;height:28px;border-radius:8px;border:2px solid var(--line2);display:grid;place-content:center;font-size:16px;font-weight:800;color:transparent}
+.twk-day.on{border-color:var(--green);color:var(--green2)}
+.twk-day.on .bx{background:var(--green);border-color:var(--green);color:#fff}
+.twk-day.today{box-shadow:0 0 0 2px rgba(245,197,66,.55)}
+.twk-day.off{opacity:.45;cursor:default}
+.twk-sub{font-size:13px;color:var(--muted);margin-top:8px}
+.twk-sub .hot{color:#F5C542;font-weight:700}
 
 /* Calendar */
 .calhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -546,6 +562,10 @@ html[data-theme="light"] .ck{background:#E5E5EA;color:#111}
 .hwd-money{background:linear-gradient(160deg,#10B981,#065F46)}
 .hwd-wx{background:linear-gradient(160deg,#3B82F6,#1E3A8A)}
 .hwd-task{background:linear-gradient(160deg,#8B5CF6,#4C1D95)}
+.hwd-wk{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.hwd-wk i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3);flex:none}
+.hwd-wk i.on{background:#34D399}
+.hwd-wk i.now{outline:1.5px solid #F5C542;outline-offset:1px}
 .hwd-lbl{font-size:11.5px;font-weight:700;opacity:.92;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hwd-big{font-size:19px;font-weight:800;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hwd-sub{font-size:11px;opacity:.88;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
