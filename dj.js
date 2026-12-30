@@ -362,7 +362,9 @@
     var my = ++dk.loading;
     if (isPlayed(song.id)) toast("Heads up: you already played \u201c" + song.title + "\u201d this session");
     dk.playing = false; if (dk.buf) setRate(dk, 0, 0.5);
-    dk.status = "Loading\u2026"; dk.song = song; dk.bpm = 0; dk.done = false; paintDeck(dk);
+    dk.status = "Loading\u2026"; dk.song = song; dk.bpm = 0; dk.done = false;
+    dk.pitch = 0; var pf0 = q('[data-pitch="' + id + '"]'); if (pf0) pf0.value = 0; // a new song starts at its own speed
+    paintDeck(dk);
     return ensureCtx().then(function () { return workletReady; }).then(function (ok) {
       buildChain(dk);
       if (!dk.node && !dk.sp) makeEngine(dk, ok);
@@ -496,7 +498,7 @@
     if (!to.buf) { toast("Load a song on Deck " + to.id + " first"); return; }
     ensureCtx();
     if (!to.playing) {
-      if (from.playing) sync(to, true);
+      // no auto Sync: each song comes in at its own normal speed (press Sync yourself to match tempos)
       to.playing = true; to.done = false; applyBase(to, 0.06); markPlayed(to);
       if (window.PlayerHubMusic && window.PlayerHubMusic.pause) window.PlayerHubMusic.pause();
     }
@@ -807,7 +809,7 @@
       HELP.map(function (g) { return '<div class="djt-hgroup"><div class="mu-sh-lbl">' + esc(g[0]) + "</div>" + g[1].map(function (r) { return '<div class="djt-hrow"><kbd class="djt-kbd">' + esc(r[0]) + "</kbd><span>" + esc(r[1]) + "</span></div>"; }).join("") + "</div>"; }).join("") +
       '<div class="mu-sh-lbl">Transition colors</div>' +
       '<div class="djt-hrow"><i class="djt-dot" data-zone="play"></i><span>Green: song is playing, plenty of time left</span></div>' +
-      '<div class="djt-hrow"><i class="djt-dot" data-zone="ready"></i><span>Yellow: get ready. Load the next song, cue it and press Sync</span></div>' +
+      '<div class="djt-hrow"><i class="djt-dot" data-zone="ready"></i><span>Yellow: get ready. Load the next song and cue it</span></div>' +
       '<div class="djt-hrow"><i class="djt-dot" data-zone="mix"></i><span>Orange: mix now. Start the next song and move the crossfader (or press T)</span></div>' +
       '<div class="djt-hrow"><i class="djt-dot" data-zone="end"></i><span>Red: the song is about to end</span></div>' +
       '<div class="djt-hrow"><i class="djt-dot" data-zone="cued"></i><span>Blue: loaded and waiting</span></div>' +
@@ -884,7 +886,7 @@
       var r = remaining(live), toMix = r - mixLead(), oReady = o.buf && !o.done;
       if (z === "play") { text = "Deck " + live.id + " playing" + (oReady ? ". Deck " + o.id + " is loaded" : ". Load the next song on Deck " + o.id + " any time"); time = "Mix in " + fmt(toMix) + (bars(toMix, live) ? " \u00b7 " + bars(toMix, live) + " bars" : ""); fill = 0; }
       else if (z === "ready") { var synced = o.bpm > 0 && live.bpm > 0 && Math.abs(liveBpm(o) - liveBpm(live)) < 0.15;
-        text = oReady ? (o.playing ? "Get ready: Deck " + o.id + " is running, bring it in soon" : synced ? "Get ready: Deck " + o.id + " is synced. Start it when the light turns orange" : "Get ready: cue Deck " + o.id + " and press Sync (" + KEYS[o.id].sync + ")") : "Get ready: load the next song on Deck " + o.id + " (" + KEYS[o.id].load + ")"; time = "Mix in " + fmt(toMix); fill = 1 - toMix / READY_LEAD; }
+        text = oReady ? (o.playing ? "Get ready: Deck " + o.id + " is running, bring it in soon" : synced ? "Get ready: Deck " + o.id + " is synced. Start it when the light turns orange" : "Get ready: cue Deck " + o.id + " to come in next") : "Get ready: load the next song on Deck " + o.id + " (" + KEYS[o.id].load + ")"; time = "Mix in " + fmt(toMix); fill = 1 - toMix / READY_LEAD; }
       else if (z === "mix") { text = oReady ? "Mix now: start Deck " + o.id + " and move the crossfader, or press T" : "Mix now: load a song on Deck " + o.id + " fast!"; time = fmt(r) + " left"; fill = 1 - (r - END_LEN) / S.blend; }
       else { text = "Deck " + live.id + " is ending: move the crossfader to " + o.id + " now"; time = fmt(r) + " left"; fill = 1; }
     }
