@@ -1165,3 +1165,7 @@ body:has(#musicRoot.has-mini) .dj-mini{bottom:calc(var(--safe-b,0px) + 92px)}
 .djt-autosheet .mu-picks{max-height:none}
 .djt-btn.keylock{flex:none;height:36px;font-size:12.5px}
 .djt-btn.keylock.on{border-color:#34D399;color:#6EE7B7;box-shadow:0 0 8px rgba(52,211,153,.3)}
+/* inside Points, Health or Recipes the DJ bar shrinks to a corner so it covers less of the page */
+body.sub-open .dj-mini{left:auto;right:12px;transform:none;width:auto;bottom:calc(var(--safe-b,0px) + 86px);padding:6px}
+body.sub-open .dj-mini-txt{display:none}
+body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}

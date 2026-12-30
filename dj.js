@@ -173,7 +173,7 @@
     S.songs = sortSongs(list); S.loaded = true;
     var sh = shownSongs(), i = selId ? sh.map(function (s) { return s.id; }).indexOf(selId) : -1;
     S.sel = i >= 0 ? i : clamp(S.sel, 0, Math.max(0, sh.length - 1));
-    if (!$("djTable")) render(); else { paintLib(); paintPicker(); }
+    if (!$("djTable")) render(); else { paintFolders(); paintLib(); paintPicker(); }
   }
   window.addEventListener("playerhub-music-library", function () {
     var mu = window.PlayerHubMusic;
@@ -553,7 +553,8 @@
       if (!D.A.playing && !D.B.playing) {
         var first = nextSongAfter(null);
       if (!live.buf && !first) { S.autoDJ = false; toast("Every song in this list has been played this session"); paintTop(); return; }
-      var start = live.buf ? Promise.resolve(true) : loadDeck(live.id, first);
+      var keep = live.buf && (!first || (live.song && live.song.id === first.id && !isHidden(first.id)));
+      var start = keep ? Promise.resolve(true) : loadDeck(live.id, first);
         start.then(function (ok) { if (ok && S.autoDJ && !live.playing) { setXf(live.id === "A" ? 0 : 1); playPause(live); } });
       }
       toast("Auto DJ on: playing " + autoLabel());
