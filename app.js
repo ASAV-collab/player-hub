@@ -234,6 +234,48 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (b) { b.addEventListener("click", function () { showTab(b.dataset.tab); }); });
 
+  // ---------- Points, Health and Recipes ----------
+  // They are their own pages. While DJ (or Music) is playing, open them inside the hub instead, so the music keeps going.
+  var SUB_TITLES = { points: "Points", health: "Health", recipes: "Recipes" };
+  function soundOn() {
+    var dj = window.PlayerHubDJ, mu = window.PlayerHubMusic;
+    return !!((dj && dj.active && dj.active()) || (mu && mu.busy && mu.busy()));
+  }
+  function subOpen() { var w = $("subFrame"); return !!(w && !w.hidden); }
+  function openSub(go) {
+    if (!soundOn()) { location.href = go + "/"; return; }
+    var w = $("subFrame");
+    if (!w) {
+      w = document.createElement("div"); w.id = "subFrame"; w.className = "subframe";
+      w.innerHTML = '<iframe id="subFrameIf" title=""></iframe>';
+      document.body.appendChild(w);
+    }
+    var f = $("subFrameIf");
+    f.title = SUB_TITLES[go] || "";
+    f.onload = function () {
+      try {
+        var d = f.contentDocument, hub = new URL("./", location.href);
+        d.addEventListener("click", function (e) { // the page's own Home link comes back to the hub
+          var a = e.target.closest && e.target.closest("a[href]"); if (!a) return;
+          var u = new URL(a.getAttribute("href"), d.baseURI);
+          if (u.origin === hub.origin && (u.pathname === hub.pathname || u.pathname === hub.pathname + "index.html")) { e.preventDefault(); closeSub(); }
+        }, true);
+        d.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSub(); });
+      } catch (e) {}
+    };
+    f.src = go + "/";
+    w.hidden = false; document.body.classList.add("sub-open");
+    try { history.pushState({ sub: go }, ""); } catch (e) {}
+  }
+  function closeSub(fromHistory) {
+    var w = $("subFrame"); if (!w || w.hidden) return;
+    w.hidden = true; document.body.classList.remove("sub-open");
+    var f = $("subFrameIf"); if (f) { f.onload = null; f.removeAttribute("src"); try { f.contentWindow.location.replace("about:blank"); } catch (e) {} }
+    if (!fromHistory && history.state && history.state.sub) { try { history.back(); } catch (e) {} }
+    showTab(currentTab === "dj" ? "dj" : "home");
+  }
+  window.addEventListener("popstate", function () { if (subOpen()) closeSub(true); });
+
   // ---------- modal ----------
   var modalOpen = null;
   function openModal(title, html, onMount) {
@@ -251,6 +293,7 @@
   // Escape: close the top thing (window, folder, music player), then leave the open app for Home (handy on a laptop)
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
+    if (subOpen()) { closeSub(); return; }
     if (modalOpen) { closeModal(); return; }
     if ($("folderSheet") && !$("folderSheet").hidden) { if (typeof closeFolder === "function") closeFolder(); return; }
     if (window.PlayerHubMusic && window.PlayerHubMusic.escape && window.PlayerHubMusic.escape()) return;
@@ -1107,7 +1150,9 @@
       if (window.PlayerHubWeather && window.PlayerHubWeather.refresh) { try { window.PlayerHubWeather.refresh(); } catch (e) {} }
       if (window.PlayerHubNotes && window.PlayerHubNotes.refresh) { try { window.PlayerHubNotes.refresh(); } catch (e) {} }
       if (window.PlayerHubMusic && window.PlayerHubMusic.refresh) { try { window.PlayerHubMusic.refresh(); } catch (e) {} }
+      if (window.PlayerHubDJ && window.PlayerHubDJ.refresh) { try { window.PlayerHubDJ.refresh(); } catch (e) {} }
     },
+    closeSub: function () { closeSub(); },
     toast: toast,
     esc: esc,
     showTab: showTab,
@@ -1717,7 +1762,7 @@
         return;
       }
       var go = b.dataset.go;
-      if (go === "points" || go === "health" || go === "recipes") { location.href = go + "/"; return; }
+      if (go === "points" || go === "health" || go === "recipes") { openSub(go); return; }
       if (go === "settings") { settingsModal(); return; }
       showTab(go);
     });
@@ -1756,7 +1801,7 @@
       if (homeEditing) { if (b.dataset.link) linkModal(b.dataset.link); return; }
       if (b.dataset.link) { var l = state.links.filter(function (x) { return x.id === b.dataset.link; })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
       var go = b.dataset.go;
-      if (go === "points" || go === "health" || go === "recipes") { location.href = go + "/"; return; }
+      if (go === "points" || go === "health" || go === "recipes") { closeFolder(); openSub(go); return; }
       closeFolder();
       if (go === "settings") settingsModal(); else showTab(go);
     });

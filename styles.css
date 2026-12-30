@@ -1122,3 +1122,44 @@ html[data-icons="dark"] .ic-dj{color:#A78BFA}
   .djt-light span{font-size:13.5px}
   .djt-list{max-height:260px}
 }
+
+/* Points, Health and Recipes open inside the hub while music plays */
+.subframe{position:fixed;inset:0;z-index:80;background:var(--bg,#04050D)}
+.subframe iframe{display:block;width:100%;height:100%;border:0;background:transparent}
+body.sub-open{overflow:hidden}
+/* small DJ bar shown in other apps while a set is going */
+.dj-mini{--zc:#22C55E;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b,0px) + 14px);z-index:84;width:min(560px,calc(100vw - 20px));display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-radius:16px;
+  background:color-mix(in srgb,var(--zc) 14%,#0d0f13);border:1px solid color-mix(in srgb,var(--zc) 60%,#2e3440);box-shadow:0 8px 28px rgba(0,0,0,.55),0 0 16px color-mix(in srgb,var(--zc) 30%,transparent);color:#F8FAFC}
+.dj-mini[hidden]{display:none}
+.dj-mini-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:0}
+.dj-mini-ic{flex:none;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;background:linear-gradient(180deg,#22D3EE,#7C3AED)}
+.dj-mini-txt{min-width:0;display:flex;flex-direction:column}
+.dj-mini-txt b,.dj-mini-txt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dj-mini-txt b{font-size:14px}
+.dj-mini-txt small{font-size:12px;color:color-mix(in srgb,var(--zc) 55%,#fff)}
+.dj-mini-btn{flex:none;height:38px;min-width:42px;padding:0 10px;border-radius:10px;border:1px solid #3a4150;background:#1a1d23;color:#fff;font-weight:800;cursor:pointer}
+.dj-mini-btn.open{background:linear-gradient(180deg,#6D28D9,#4C1D95);border-color:#A78BFA}
+.dj-mini[data-zone="mix"],.dj-mini[data-zone="end"]{animation:djtPulse .9s ease-in-out infinite}
+#view-music:not([hidden]) ~ .dj-mini{bottom:calc(var(--safe-b,0px) + 90px)}
+body:has(#musicRoot.has-mini) .dj-mini{bottom:calc(var(--safe-b,0px) + 92px)}
+/* playlists and the played list */
+.djt-folders{display:flex;flex-direction:column;gap:6px}
+.djt-fhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.djt-fhead b{font-size:14px}
+.djt-fhead small{color:#9aa3b5;font-size:11px;margin-right:auto}
+.djt-ask{display:flex;align-items:center;gap:6px;font-size:12px;color:#FDE68A}
+.djt-fchips{display:flex;gap:6px;flex-wrap:wrap}
+.djt-folder{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid #3a4150;background:#16191f;color:#E2E8F0;font-weight:700;font-size:13px;cursor:pointer;max-width:100%}
+.djt-folder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.djt-folder small{flex:none;font-size:11px;color:#9aa3b5;background:rgba(255,255,255,.06);border-radius:999px;padding:1px 7px}
+.djt-folder.on{background:linear-gradient(180deg,#6D28D9,#4C1D95);border-color:#A78BFA;color:#fff}
+.djt-folder.on small{color:#fff;background:rgba(255,255,255,.18)}
+.djt-folder.played:not(.on){color:#86EFAC}
+.djt-ptag{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;font-size:10px;font-weight:800;vertical-align:2px;background:rgba(34,197,94,.18);color:#86EFAC;border:1px solid rgba(34,197,94,.45)}
+.djt-lrow.played .djt-lmain b{color:#CBD5E1}
+.djt-backbtn{flex:none;color:#86EFAC}
+.djt-backon{flex:none;font-size:11px;font-weight:700;color:#86EFAC;padding:0 4px}
+.mu-sheet.djt-sheet .djt-picklist{display:flex;flex-direction:column;gap:8px}
+.djt-picklist .mu-list{flex:none}
+.djt-pback{align-self:flex-start}
+.djt-autosheet .mu-picks{max-height:none}

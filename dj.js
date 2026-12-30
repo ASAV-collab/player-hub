@@ -11,7 +11,8 @@
   function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
-  var PREFS = "aio-dj-prefs", BEATS = "aio-dj-beats", CUES = "aio-dj-cues";
+  var PREFS = "aio-dj-prefs", BEATS = "aio-dj-beats", CUES = "aio-dj-cues", SESS = "aio-dj-session";
+  var SESSION_GAP = 6 * 3600 * 1000; // a new DJ session starts after 6 hours with nothing played, or when you tap New session
   var SEC_PER_REV = 1.8; // 33 1/3 RPM vinyl
   var READY_LEAD = 30, END_LEN = 8; // seconds: yellow starts this long before the mix point; red is the last 8 seconds
   var P = loadJSON(PREFS), beatStore = loadJSON(BEATS), cueStore = loadJSON(CUES);
@@ -20,7 +21,40 @@
     autoDJ: false, q: "", sel: 0, songs: [], loaded: false, noStore: false, pick: null, help: false, trans: null,
     raf: 0, dirty: false, shown: false, lightKey: ""
   };
-  function savePrefs() { saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints }); }
+  function savePrefs() { saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints, folder: S.folder }); }
+  S.folder = typeof P.folder === "string" ? P.folder : "all";
+  // ---------- this session's played songs ----------
+  var sess = (function () {
+    var x = loadJSON(SESS);
+    if (!Array.isArray(x.played) || !x.last || Date.now() - x.last > SESSION_GAP) x = { start: Date.now(), last: Date.now(), played: [], back: {} };
+    if (!x.back || typeof x.back !== "object") x.back = {};
+    return x;
+  })();
+  function saveSess() { sess.last = Date.now(); saveJSON(SESS, sess); }
+  function playedEntry(id) { for (var i = 0; i < sess.played.length; i++) if (sess.played[i].id === id) return sess.played[i]; return null; }
+  function isPlayed(id) { return !!playedEntry(id); }
+  function isHidden(id) { return isPlayed(id) && !sess.back[id]; } // played songs leave the list until you bring them back
+  function markPlayed(dk) {
+    if (!dk.song) return;
+    var e = playedEntry(dk.song.id);
+    if (e) { if (sess.back[dk.song.id] || Date.now() - e.t > 60000) { e.n = (e.n || 1) + 1; e.t = Date.now(); } }
+    else sess.played.push({ id: dk.song.id, title: String(dk.song.title || "").slice(0, 120), t: Date.now(), n: 1 });
+    delete sess.back[dk.song.id];
+    saveSess(); paintLib(); paintFolders();
+  }
+  function newSession() {
+    sess = { start: Date.now(), last: Date.now(), played: [], back: {} }; saveJSON(SESS, sess);
+    S.askNew = false; if (S.folder === "played") S.folder = "all";
+    S.sel = 0; paintFolders(); paintLib(); toast("New DJ session: every song is back in the list");
+  }
+  function playlists() { try { return (window.PlayerHub && window.PlayerHub.playlists) ? window.PlayerHub.playlists() : []; } catch (e) { return []; } }
+  function folderSongs(f) { // the songs a folder holds, in its order (played ones included)
+    if (f && f.indexOf("pl:") === 0) {
+      var p = playlists().filter(function (x) { return "pl:" + x.id === f; })[0];
+      return p ? p.songs.map(function (x) { return songById(x.k); }).filter(Boolean) : [];
+    }
+    return S.songs;
+  }
 
   var KEYS = {
     A: { play: "F", cue: "D", sync: "S", loop: "A", hot: ["1", "2", "3", "4"], pdown: "Q", pup: "W", nb: "Z", nf: "X", kill: "C", load: "[" },
@@ -87,8 +121,13 @@
     if (mu && mu.songs) setSongs(mu.songs()); else loadLibrary();
   });
   function shownSongs() {
-    var q = S.q.trim().toLowerCase();
-    return q ? S.songs.filter(function (s) { return (s.title + " " + (s.artist || "")).toLowerCase().indexOf(q) >= 0; }) : S.songs;
+    var q = S.q.trim().toLowerCase(), list;
+    if (S.folder === "played") list = sess.played.slice().reverse().map(function (e) { return songById(e.id); }).filter(Boolean);
+    else {
+      if (S.folder.indexOf("pl:") === 0 && !playlists().some(function (p) { return "pl:" + p.id === S.folder; })) S.folder = "all";
+      list = folderSongs(S.folder).filter(function (s) { return !isHidden(s.id); });
+    }
+    return q ? list.filter(function (s) { return (s.title + " " + (s.artist || "")).toLowerCase().indexOf(q) >= 0; }) : list;
   }
   function songById(id) { for (var i = 0; i < S.songs.length; i++) if (S.songs[i].id === id) return S.songs[i]; return null; }
   function importFiles(files, then) {
@@ -276,6 +315,7 @@
     var heard = id === "A" ? Math.cos(S.xf * Math.PI / 2) : Math.sin(S.xf * Math.PI / 2);
     if (dk.playing && heard > 0.2 && dk.volume > 0.05) { toast("Deck " + id + " is playing out loud. Pause it or slide the crossfader away first"); return Promise.resolve(false); }
     var my = ++dk.loading;
+    if (isPlayed(song.id)) toast("Heads up: you already played \u201c" + song.title + "\u201d this session");
     dk.playing = false; if (dk.buf) setRate(dk, 0, 0.5);
     dk.status = "Loading\u2026"; dk.song = song; dk.bpm = 0; dk.done = false; paintDeck(dk);
     return ensureCtx().then(function () { return workletReady; }).then(function (ok) {
@@ -317,10 +357,10 @@
     dk.playing = !dk.playing;
     if (dk.playing) {
       if (dk.pos >= dk.buf.length - 2) setPos(dk, dk.cue || 0);
-      dk.done = false;
+      dk.done = false; markPlayed(dk);
       if (window.PlayerHubMusic && window.PlayerHubMusic.pause) window.PlayerHubMusic.pause();
     }
-    applyBase(dk, 0.06); paintDeck(dk);
+    applyBase(dk, 0.06); paintDeck(dk); paintMini();
   }
   function cuePress(dk) {
     if (!dk.buf) return;
@@ -412,7 +452,7 @@
     ensureCtx();
     if (!to.playing) {
       if (from.playing) sync(to, true);
-      to.playing = true; to.done = false; applyBase(to, 0.06);
+      to.playing = true; to.done = false; applyBase(to, 0.06); markPlayed(to);
       if (window.PlayerHubMusic && window.PlayerHubMusic.pause) window.PlayerHubMusic.pause();
     }
     var x1 = to.id === "B" ? 1 : 0, x0 = S.xf, len = S.blend;
@@ -443,22 +483,35 @@
     var t = S.trans; if (!t) return;
     S.xf = t.x0 + (t.x1 - t.x0) * transProgress(); S.trans = null; applyXf(); paintMixer();
   }
+  function autoList() {
+    var a = S.autoSrc;
+    if (a && a.type === "pick") return a.ids.map(songById).filter(Boolean);
+    if (a && a.f) return folderSongs(a.f);
+    return folderSongs(S.folder === "played" ? "all" : S.folder);
+  }
   function nextSongAfter(song, avoid) {
-    var list = S.songs; if (!list.length) return null;
-    var i = song ? list.map(function (s) { return s.id; }).indexOf(song.id) : -1;
-    for (var n = 1; n <= list.length; n++) { var s = list[(i + n + list.length) % list.length]; if (!avoid || s.id !== avoid.id || list.length === 1) return s; }
+    // the next song in Auto DJ's list (or the folder you're in) that you haven't played this session
+    var all = autoList(); if (!all.length) return null;
+    var i = song ? all.map(function (s) { return s.id; }).indexOf(song.id) : -1;
+    for (var n = 1; n <= all.length; n++) { var s = all[(i + n + all.length) % all.length]; if (isHidden(s.id)) continue; if (avoid && s.id === avoid.id) continue; if (D.A.song && D.A.song.id === s.id && D.A.playing) continue; if (D.B.song && D.B.song.id === s.id && D.B.playing) continue; return s; }
     return null;
   }
-  function setAutoDJ(on) {
-    S.autoDJ = !!on;
+  function setAutoDJ(on, src) {
+    if (on && !src) { // ask what to play first
+      if (!S.songs.length) { toast("Import songs in Music first"); return; }
+      S.autoAsk = true; S.autoPickSel = {}; paintAutoSheet(); return;
+    }
+    S.autoDJ = !!on; S.autoAsk = false; paintAutoSheet();
     if (on) {
-      if (!S.songs.length) { S.autoDJ = false; toast("Import songs in Music first"); paintTop(); return; }
+      S.autoSrc = src;
       var live = liveDeck();
       if (!D.A.playing && !D.B.playing) {
-        var start = live.buf ? Promise.resolve(true) : loadDeck(live.id, shownSongs()[S.sel] || S.songs[0]);
+        var first = nextSongAfter(null);
+      if (!live.buf && !first) { S.autoDJ = false; toast("Every song in this list has been played this session"); paintTop(); return; }
+      var start = live.buf ? Promise.resolve(true) : loadDeck(live.id, first);
         start.then(function (ok) { if (ok && S.autoDJ && !live.playing) { setXf(live.id === "A" ? 0 : 1); playPause(live); } });
       }
-      toast("Auto DJ on: it loads the next song and mixes it in for you");
+      toast("Auto DJ on: playing " + autoLabel());
     } else toast("Auto DJ off");
     paintTop();
   }
@@ -477,11 +530,13 @@
     if ((!o.buf || o.done) && !o.playing && r <= mixLead() + READY_LEAD + 10) {
       var nx = nextSongAfter(live.song, live.song);
       if (nx) { autoBusy = true; loadDeck(o.id, nx).then(function () { autoBusy = false; }); }
+      else if (!S.autoOut) { S.autoOut = true; toast("Auto DJ: every song in this list has been played. Bring one back or pick another folder"); }
       return;
     }
     if (o.buf && !o.done && !o.playing && !S.trans && r <= mixLead()) transition();
+    S.autoOut = false;
   }
-  setInterval(tick, 200);
+  setInterval(function () { tick(); paintMini(); }, 200);
 
   // ---------- scratching ----------
   function platterAngle(el, x, y) { var r = el.getBoundingClientRect(); return Math.atan2(y - (r.top + r.height / 2), x - (r.left + r.width / 2)); }
@@ -589,31 +644,101 @@
     if (S.noStore) return '<div class="mu-used">This browser can\'t keep songs on the device.</div>';
     if (!S.loaded) return '<div class="mu-used">Loading songs\u2026</div>';
     if (!S.songs.length) return '<div class="empty">No songs yet.<br>Tap <b>Import songs</b>. They go into your Music library too.</div>';
-    if (!list.length) return '<div class="empty">No songs match "' + esc(S.q) + '".</div>';
+    if (!list.length) {
+      if (S.q.trim()) return '<div class="empty">No songs match "' + esc(S.q) + '".</div>';
+      if (S.folder === "played") return '<div class="empty">Nothing played yet this session.<br>Songs you play show up here.</div>';
+      var all = folderSongs(S.folder);
+      if (all.length) return '<div class="empty">You\u2019ve played every song here this session.<br>Open <b>Played</b> to bring one back, or start a <b>New session</b>.</div>';
+      return '<div class="empty">' + (S.folder === "all" ? "No songs yet." : "This playlist has no songs on this device.") + "</div>";
+    }
     return list.map(function (s, i) {
-      var b = beatStore[s.id], onA = D.A.song && D.A.song.id === s.id, onB = D.B.song && D.B.song.id === s.id;
-      return '<div class="djt-lrow' + (i === S.sel ? " sel" : "") + '" data-row="' + i + '"><button type="button" class="djt-lmain" data-dj="sel" data-i="' + i + '"><b>' + esc(s.title) + '</b><small>' + esc([s.artist, s.dur ? fmt(s.dur) : "", b && b.bpm ? Math.round(b.bpm) + " BPM" : ""].filter(Boolean).join(" \u00b7 ")) + "</small></button>" +
+      var b = beatStore[s.id], onA = D.A.song && D.A.song.id === s.id, onB = D.B.song && D.B.song.id === s.id, pe = playedEntry(s.id), pv = S.folder === "played";
+      var info = [s.artist, s.dur ? fmt(s.dur) : "", b && b.bpm ? Math.round(b.bpm) + " BPM" : ""];
+      if (pv && pe) info.unshift("Played " + clock(pe.t) + (pe.n > 1 ? " \u00b7 " + pe.n + " times" : ""));
+      return '<div class="djt-lrow' + (i === S.sel ? " sel" : "") + (pe ? " played" : "") + '" data-row="' + i + '"><button type="button" class="djt-lmain" data-dj="sel" data-i="' + i + '"><b>' + (pe && !pv ? '<span class="djt-ptag">Played</span>' : "") + esc(s.title) + '</b><small>' + esc(info.filter(Boolean).join(" \u00b7 ")) + "</small></button>" +
         (onA ? '<span class="djt-on a">A</span>' : "") + (onB ? '<span class="djt-on b">B</span>' : "") +
+        (pv ? (sess.back[s.id] ? '<span class="djt-backon">Back in list</span>' : '<button type="button" class="djt-mini djt-backbtn" data-dj="back" data-k="' + esc(s.id) + '">&#8617; Bring back</button>') : "") +
         '<button type="button" class="djt-lbtn a" data-dj="loadto" data-to="A" data-k="' + esc(s.id) + '" aria-label="Load on Deck A">A</button><button type="button" class="djt-lbtn b" data-dj="loadto" data-to="B" data-k="' + esc(s.id) + '" aria-label="Load on Deck B">B</button></div>';
     }).join("");
   }
+  function clock(t) { try { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } }
+  function foldersHTML() {
+    var pls = playlists(), unplayed = function (f) { return folderSongs(f).filter(function (x) { return !isHidden(x.id); }).length; };
+    var chip = function (f, label, n, extra) { return '<button type="button" class="djt-folder' + (S.folder === f ? " on" : "") + (extra || "") + '" data-dj="folder" data-f="' + esc(f) + '"><span>' + label + '</span><small>' + n + "</small></button>"; };
+    return '<div class="djt-folders" id="djtFolders"><div class="djt-fhead"><b>Playlists &amp; folders</b><small>Session started ' + esc(clock(sess.start)) + "</small>" +
+      (S.askNew ? '<span class="djt-ask">Clear the Played list? <button type="button" class="djt-mini" data-dj="newsessno">Keep</button><button type="button" class="djt-mini on" data-dj="newsessyes">New session</button></span>'
+        : '<button type="button" class="djt-mini" data-dj="newsess">&#8635; New session</button>') + "</div>" +
+      '<div class="djt-fchips">' + chip("all", "&#9835; All songs", unplayed("all")) +
+      pls.map(function (p) { return chip("pl:" + p.id, "&#128193; " + esc(p.name), unplayed("pl:" + p.id)); }).join("") +
+      chip("played", "&#10003; Played", sess.played.length, " played") + "</div>" +
+      (pls.length ? "" : '<div class="djt-libhint">Playlists you make in Music show up here as folders.</div>') + "</div>";
+  }
+  function paintFolders() { var f = $("djtFolders"); if (f) f.outerHTML = foldersHTML(); }
+  function libTitle() {
+    if (S.folder === "played") return "Played this session";
+    if (S.folder.indexOf("pl:") === 0) { var p = playlists().filter(function (x) { return "pl:" + x.id === S.folder; })[0]; if (p) return p.name; }
+    return "All songs";
+  }
   function libHTML() {
-    return '<div class="djt-lib"><div class="djt-libhead"><div><b>Songs</b> <small id="djtLibCount">' + S.songs.length + " in your Music library</small></div>" +
+    return '<div class="djt-lib">' + foldersHTML() + '<div class="djt-libhead"><div><b id="djtLibTitle">' + esc(libTitle()) + '</b> <small id="djtLibCount">' + S.songs.length + " in your Music library</small></div>" +
       '<label class="djt-btn up">&#11015; Import songs<input type="file" id="djtImport" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aif,.aiff" multiple hidden></label></div>' +
       '<input id="djtSearch" class="memo-search" type="search" autocomplete="off" placeholder="&#128269; Search songs  ( / )" value="' + esc(S.q) + '">' +
       '<div class="djt-libhint">' + (S.hints ? "<kbd class=\"djt-kbd\">&uarr;</kbd><kbd class=\"djt-kbd\">&darr;</kbd> pick a song, <kbd class=\"djt-kbd\">[</kbd> load on A, <kbd class=\"djt-kbd\">]</kbd> load on B" : "Tap A or B to load a song on that deck") + '</div>' +
       '<div class="djt-list" id="djtLibList">' + libRowsHTML() + "</div></div>";
   }
+  function folderName(f) {
+    if (f === "played") return "Played this session";
+    if (f && f.indexOf("pl:") === 0) { var p = playlists().filter(function (x) { return "pl:" + x.id === f; })[0]; return p ? p.name : "Playlist"; }
+    return "All songs";
+  }
+  function pickSongs(f) { // songs for the Load picker: played ones leave the list (except in Played, or brought back)
+    if (f === "played") return sess.played.slice().reverse().map(function (e) { return songById(e.id); }).filter(Boolean);
+    return folderSongs(f || "all").filter(function (x) { return !isHidden(x.id); });
+  }
+  function folderRow(f, label, n, act) {
+    return '<div class="mu-row djt-frow2"><button type="button" class="mu-main" data-dj="' + act + '" data-f="' + esc(f) + '"><span class="mu-art mu-pl">' + (f === "played" ? "&#10003;" : "&#128193;") + '</span><span class="mu-txt"><b>' + esc(label) + "</b><small>" + n + (f === "played" ? " played" : " to play") + '</small></span></button><span class="mu-chev">&#8250;</span></div>';
+  }
+  function folderRowsHTML(act) {
+    return playlists().map(function (p) { return folderRow("pl:" + p.id, p.name, pickSongs("pl:" + p.id).length, act); }).join("") + folderRow("played", "Played this session", sess.played.length, act);
+  }
   function pickerHTML() {
     if (!S.pick) return "";
-    var songs = S.songs;
+    var f = S.pickFolder, body;
+    if (!f) body = '<div class="mu-sh-lbl">Playlists &amp; folders</div><div class="mu-list djt-fold">' + folderRowsHTML("pickfolder") + "</div>" +
+      (playlists().length ? "" : '<div class="mu-used">Playlists you make in Music show up here.</div>') +
+      '<div class="mu-sh-lbl">Songs</div><div class="mu-list djt-songs">' + pickRows(pickSongs("all"), "all") + "</div>";
+    else body = '<button type="button" class="linkbtn mu-link djt-pback" data-dj="pickfolder" data-f="">&#8249; Playlists &amp; songs</button><div class="mu-sh-lbl">' + esc(folderName(f)) + '</div><div class="mu-list djt-songs">' + pickRows(pickSongs(f), f) + "</div>";
     return '<div class="mu-scrim" data-dj="closepick"></div><div class="mu-sheet djt-sheet" role="dialog" aria-label="Load a song on Deck ' + S.pick + '"><b class="mu-sh-title">Load on Deck ' + S.pick + '</b>' +
-      '<div class="mu-list djt-picklist" id="djtPickList" tabindex="0" aria-label="Songs">' + pickRows(songs) + "</div>" +
+      '<div class="djt-picklist" id="djtPickList" tabindex="0" aria-label="Playlists and songs">' + body + "</div>" +
       '<button type="button" class="mu-sh-btn" data-dj="closepick">Cancel</button></div>';
   }
-  function pickRows(songs) {
-    if (!songs.length) return '<div class="mu-used">No songs yet. Import songs in Music, or tap Add on the deck.</div>';
-    return songs.map(function (s) { return '<div class="mu-row"><button type="button" class="mu-main" data-dj="load" data-k="' + esc(s.id) + '"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + esc(s.title) + '</b><small>' + esc(s.artist || "") + '</small></span></button></div>'; }).join("");
+  function pickRows(songs, f) {
+    if (!songs.length) {
+      if (f === "played") return '<div class="mu-used">Nothing played yet this session.</div>';
+      if (!S.songs.length) return '<div class="mu-used">No songs yet. Import songs in Music, or tap Add on the deck.</div>';
+      return '<div class="mu-used">You\u2019ve played every song here this session. Open Played to bring one back.</div>';
+    }
+    return songs.map(function (s) { var pe = playedEntry(s.id); return '<div class="mu-row"><button type="button" class="mu-main" data-dj="load" data-k="' + esc(s.id) + '"><span class="mu-art">&#9835;</span><span class="mu-txt"><b>' + (pe && f !== "played" ? '<span class="djt-ptag">Played</span>' : "") + esc(s.title) + '</b><small>' + esc((f === "played" && pe ? "Played " + clock(pe.t) + (s.artist ? " \u00b7 " : "") : "") + (s.artist || "")) + '</small></span></button></div>'; }).join("");
+  }
+  // ---------- Auto DJ: choose what it plays ----------
+  function autoSheetHTML() {
+    if (!S.autoAsk) return "";
+    var pick = S.autoPickSel || {}, n = Object.keys(pick).length, songs = pickSongs("all");
+    return '<div class="mu-scrim" data-dj="autoclose"></div><div class="mu-sheet djt-sheet djt-autosheet" role="dialog" aria-label="Auto DJ"><b class="mu-sh-title">Auto DJ: what should it play?</b>' +
+      '<div class="djt-picklist"><div class="mu-sh-lbl">Play a playlist or folder</div><div class="mu-list djt-fold">' +
+      folderRow("all", "All songs", songs.length, "autofolder") +
+      playlists().map(function (p) { return folderRow("pl:" + p.id, p.name, pickSongs("pl:" + p.id).length, "autofolder"); }).join("") + "</div>" +
+      '<div class="mu-sh-lbl">Or pick songs (it plays them in the order you tick them)</div>' +
+      (songs.length ? '<div class="mu-picks">' + songs.map(function (x) { return '<label class="mu-pick"><input type="checkbox" class="djt-apick" value="' + esc(x.id) + '"' + (pick[x.id] ? " checked" : "") + '> <span>' + esc(x.title) + (x.artist ? " <small>" + esc(x.artist) + "</small>" : "") + "</span></label>"; }).join("") + "</div>" : '<div class="mu-used">No unplayed songs left this session.</div>') +
+      "</div>" +
+      '<button type="button" class="btn primary" data-dj="autopicked" id="djtAutoGo"' + (n ? "" : " disabled") + '>Start Auto DJ with ' + n + " song" + (n === 1 ? "" : "s") + "</button>" +
+      '<button type="button" class="mu-sh-btn" data-dj="autoclose">Cancel</button></div>';
+  }
+  function paintAutoSheet() { var h = $("djtAutoHost"); if (h) h.innerHTML = autoSheetHTML(); }
+  function autoLabel() {
+    var a = S.autoSrc; if (!a) return "";
+    if (a.type === "pick") return a.ids.length + " picked song" + (a.ids.length === 1 ? "" : "s");
+    return folderName(a.f);
   }
   var HELP = [
     ["Deck A", [["F", "Play / pause"], ["D", "Cue (paused: set cue point, playing: jump back to it)"], ["S", "Sync to Deck B (tempo and beats)"], ["A", "Loop 4 beats on / off"], ["1 2 3 4", "Hot cues (empty: set, set: jump). Shift + number clears"], ["Q / W", "Pitch down / up 0.5%"], ["Z / X (hold)", "Nudge slower / faster to line up beats"], ["C", "Bass kill"], ["[", "Load the picked song"]]],
@@ -637,14 +762,14 @@
   }
   function topHTML() {
     return '<div class="djt-top" id="djtTop"><b>&#127911; DJ</b><div class="djt-topbtns">' +
-      '<button type="button" class="djt-mini' + (S.autoDJ ? " on auto" : "") + '" id="djtAuto" data-dj="auto" aria-pressed="' + S.autoDJ + '">Auto DJ ' + (S.autoDJ ? "On" : "Off") + '</button>' +
+      '<button type="button" class="djt-mini' + (S.autoDJ ? " on auto" : "") + '" id="djtAuto" data-dj="auto" aria-pressed="' + S.autoDJ + '">Auto DJ ' + (S.autoDJ ? "On \u00b7 " + esc(autoLabel()) : "Off") + '</button>' +
       '<button type="button" class="djt-mini" data-dj="help">&#9000; Keys' + kb("?") + "</button></div></div>";
   }
   function html() {
     return '<section class="djt" id="djTable" aria-label="DJ">' + topHTML() +
       '<div class="djt-light" id="djtLight" data-zone="empty"><i class="djt-dot"></i><span id="djtLightText">Load a song on Deck A to start</span><b id="djtLightTime"></b><div class="djt-lightbar"><i id="djtLightFill"></i></div></div>' +
       '<div class="djt-grid">' + deckHTML(D.A) + mixerHTML() + deckHTML(D.B) + "</div>" + libHTML() +
-      '<div id="djtPickHost">' + pickerHTML() + "</div>" + helpHTML() + "</section>";
+      '<div id="djtPickHost">' + pickerHTML() + '</div><div id="djtAutoHost">' + autoSheetHTML() + "</div>" + helpHTML() + "</section>";
   }
   function render() {
     var r = root(); if (!r) return;
@@ -659,9 +784,10 @@
   function paintLib() {
     var l = $("djtLibList"); if (!l) return;
     var top = l.scrollTop; l.innerHTML = libRowsHTML(); l.scrollTop = top;
+    var tt = $("djtLibTitle"); if (tt) tt.textContent = libTitle();
     var c = $("djtLibCount"); if (c) c.textContent = S.songs.length + " in your Music library";
   }
-  function paintPicker() { var p = $("djtPickList"); if (p) p.innerHTML = pickRows(S.songs); }
+  function paintPicker() { if (S.pick) paintPickHost(); if (S.autoAsk) paintAutoSheet(); }
   function renderDeckHot(dk) { var h = $("djtHots" + dk.id); if (h) h.innerHTML = hotHTML(dk); }
   function paintSel(scroll) {
     var l = $("djtLibList"); if (!l) return;
@@ -770,11 +896,20 @@
     else if (u === "hot") hotCue(dk, +b.dataset.i, e.shiftKey);
     else if (u === "pdown") pitchStep(dk, -0.5);
     else if (u === "pup") pitchStep(dk, 0.5);
-    else if (u === "pick") { S.pick = dk.id; paintPickHost(); }
+    else if (u === "pick") { S.pick = dk.id; S.pickFolder = null; paintPickHost(); }
+    else if (u === "pickfolder") { S.pickFolder = b.dataset.f || null; paintPickHost(); var pl = $("djtPickList"); if (pl) pl.scrollTop = 0; }
     else if (u === "closepick") { S.pick = null; paintPickHost(); }
+    else if (u === "autofolder") setAutoDJ(true, { type: "f", f: b.dataset.f });
+    else if (u === "autopicked") { var ps = S.autoPickSel || {}, sel = Object.keys(ps).sort(function (a, c) { return ps[a] - ps[c]; }); if (sel.length) setAutoDJ(true, { type: "pick", ids: sel }); }
+    else if (u === "autoclose") { S.autoAsk = false; paintAutoSheet(); }
     else if (u === "load") { var s = songById(b.dataset.k), id = S.pick; S.pick = null; paintPickHost(); if (s && id) loadDeck(id, s); }
     else if (u === "loadto") { var s2 = songById(b.dataset.k); if (s2) loadDeck(b.dataset.to, s2); }
     else if (u === "sel") { S.sel = +b.dataset.i; paintSel(false); }
+    else if (u === "folder") { S.folder = b.dataset.f; S.sel = 0; P.folder = S.folder; saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints, folder: S.folder }); paintFolders(); paintLib(); var ll = $("djtLibList"); if (ll) ll.scrollTop = 0; }
+    else if (u === "back") { sess.back[b.dataset.k] = true; saveSess(); paintLib(); paintFolders(); var bs = songById(b.dataset.k); toast("\u201c" + (bs ? bs.title : "Song") + "\u201d is back in the list (it stays in Played too)"); }
+    else if (u === "newsess") { S.askNew = true; paintFolders(); }
+    else if (u === "newsessno") { S.askNew = false; paintFolders(); }
+    else if (u === "newsessyes") newSession();
     else if (u === "pitch0") { dk.pitch = 0; var pf = q('[data-pitch="' + dk.id + '"]'); if (pf) pf.value = 0; applyBase(dk, 0.1); paintDeck(dk); }
     else if (u === "kill") toggleKill(dk, b.dataset.b);
     else if (u === "eqreset") { dk.eq = { low: 0, mid: 0, high: 0 }; dk.kill = { low: false, mid: false, high: false }; applyEq(dk); render(); }
@@ -797,6 +932,12 @@
   }
   function onChange(e) {
     var t = e.target;
+    if (t.classList && t.classList.contains("djt-apick")) {
+      if (!S.autoPickSel) S.autoPickSel = {};
+      if (t.checked) S.autoPickSel[t.value] = Date.now(); else delete S.autoPickSel[t.value];
+      var go = $("djtAutoGo"), n = Object.keys(S.autoPickSel).length; if (go) { go.disabled = !n; go.textContent = "Start Auto DJ with " + n + " song" + (n === 1 ? "" : "s"); }
+      return;
+    }
     if (t.id === "djtSens" || t.id === "djtBlend") savePrefs();
     if (t.id === "djtHints") { S.hints = t.checked; savePrefs(); render(); return; }
     if (t.id === "djtImport" && t.files && t.files.length) { var fs = t.files; importFiles(fs); t.value = ""; return; }
@@ -861,7 +1002,7 @@
     if (!viewOn() || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target, tag = t && t.tagName;
     if (tag === "TEXTAREA" || (tag === "INPUT" && t.type !== "range" && t.type !== "checkbox")) return; // typing in search
-    if (S.pick && e.key !== "Escape") return;
+    if ((S.pick || S.autoAsk) && e.key !== "Escape") return;
     if (e.key === "?") { e.preventDefault(); S.help = !S.help; render(); return; }
     if (S.help) return;
     if (e.key === "/") { e.preventDefault(); var s = $("djtSearch"); if (s) { s.focus(); s.select(); } return; }
@@ -890,6 +1031,32 @@
   });
   window.addEventListener("blur", function () { held = {}; setNudge(D.A, 0); setNudge(D.B, 0); });
 
+  // ---------- small DJ bar while you're in another app ----------
+  function anyLoaded() { return !!(D.A.buf || D.B.buf); }
+  function paintMini() {
+    var show = anyLoaded() && !S.shown && (D.A.playing || D.B.playing || S.miniKeep);
+    var m = $("djMini");
+    if (!show) { if (m) m.hidden = true; return; }
+    if (!m) {
+      m = document.createElement("div"); m.id = "djMini"; m.className = "dj-mini"; m.setAttribute("role", "region"); m.setAttribute("aria-label", "DJ");
+      m.innerHTML = '<button type="button" class="dj-mini-main" data-djm="open"><span class="dj-mini-ic">&#127911;</span><span class="dj-mini-txt"><b id="djMiniT"></b><small id="djMiniS"></small></span></button><button type="button" class="dj-mini-btn" id="djMiniP" data-djm="play" aria-label="Play or pause"></button><button type="button" class="dj-mini-btn open" data-djm="open">Open DJ</button>';
+      m.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-djm]"); if (!b) return;
+        if (b.dataset.djm === "play") { var lv = liveDeck(); if (D.A.playing || D.B.playing) { S.miniKeep = true; stopAll(); } else if (lv.buf) playPause(lv); paintMini(); }
+        else { var H = window.PlayerHub; if (H && H.closeSub) H.closeSub(); if (H && H.showTab) H.showTab("dj"); }
+      });
+      document.body.appendChild(m);
+    }
+    m.hidden = false;
+    var lv = liveDeck(), playing = D.A.playing || D.B.playing;
+    var t = (lv.song ? lv.song.title : "DJ") , sub = S.trans ? "Mixing " + S.trans.from + " \u2192 " + S.trans.to : playing ? "Deck " + lv.id + " \u00b7 " + fmt(remaining(lv)) + " left" + (S.autoDJ ? " \u00b7 Auto DJ" : "") : "Paused";
+    var z = playing ? (S.trans ? "trans" : zoneOf(lv)) : "cued";
+    if (m.dataset.zone !== z) m.dataset.zone = z;
+    var te = $("djMiniT"), se = $("djMiniS"), pe = $("djMiniP");
+    if (te && te.textContent !== t) te.textContent = t; if (se && se.textContent !== sub) se.textContent = sub;
+    if (pe) { var g = playing ? "\u275a\u275a" : "\u25b6"; if (pe.textContent !== g) pe.textContent = g; }
+  }
+
   function stopAll() {
     if (S.trans) finishTrans();
     ["A", "B"].forEach(function (k) { var dk = D[k]; if (dk.playing) { dk.playing = false; dk.scratch = null; setRate(dk, 0, 0.3); paintDeck(dk); } });
@@ -897,15 +1064,17 @@
 
   window.PlayerHubDJ = {
     show: function () {
-      S.shown = true;
+      S.shown = true; paintMini();
       if (!$("djTable")) render(); else { paintDeck(D.A); paintDeck(D.B); startFrames(); }
       var mu = window.PlayerHubMusic;
       if (mu && mu.loaded && mu.loaded()) setSongs(mu.songs()); else loadLibrary();
     },
-    leave: function () { S.shown = false; held = {}; setNudge(D.A, 0); setNudge(D.B, 0); if (S.help || S.pick) { S.help = false; S.pick = null; render(); } },
+    leave: function () { S.shown = false; S.miniKeep = false; held = {}; setNudge(D.A, 0); setNudge(D.B, 0); if (S.help || S.pick || S.autoAsk) { S.help = false; S.pick = null; S.autoAsk = false; render(); } },
     pauseAll: function () { if (D.A.playing || D.B.playing) { stopAll(); S.autoDJ = false; paintTop(); } },
-    escape: function () { if (S.help) { S.help = false; render(); return true; } if (S.pick) { S.pick = null; paintPickHost(); return true; } return false; },
+    escape: function () { if (S.help) { S.help = false; render(); return true; } if (S.autoAsk) { S.autoAsk = false; paintAutoSheet(); return true; } if (S.pick) { if (S.pickFolder) { S.pickFolder = null; } else S.pick = null; paintPickHost(); return true; } return false; },
     busy: function () { return !!(D.A.playing || D.B.playing || S.trans); },
+    active: function () { return anyLoaded() || !!(D.A.playing || D.B.playing); },
+    refresh: function () { if ($("djTable") && !(D.A.scratch || D.B.scratch)) { paintFolders(); paintLib(); } },
     _d: D, _s: S, _load: loadDeck, _ctx: function () { return ctx; }, _analyze: analyze, _sync: sync, _trans: transition, _zone: zoneOf
   };
 })();
