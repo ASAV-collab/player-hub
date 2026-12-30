@@ -528,9 +528,15 @@
     var t = S.trans; if (!t) return;
     S.xf = t.x0 + (t.x1 - t.x0) * transProgress(); S.trans = null; applyXf(); paintMixer();
   }
+  function shuffled(ids) { var a = ids.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function autoList() {
     var a = S.autoSrc;
     if (a && a.type === "pick") return a.ids.map(songById).filter(Boolean);
+    if (a && a.order) { // a folder plays in shuffled order; songs added to it later join at the end
+      var inOrder = {}; a.order.forEach(function (id) { inOrder[id] = 1; });
+      folderSongs(a.f).forEach(function (x) { if (!inOrder[x.id]) a.order.push(x.id); });
+      return a.order.map(songById).filter(Boolean);
+    }
     if (a && a.f) return folderSongs(a.f);
     return folderSongs(S.folder === "played" ? "all" : S.folder);
   }
@@ -773,7 +779,7 @@
     if (!S.autoAsk) return "";
     var pick = S.autoPickSel || {}, n = Object.keys(pick).length, songs = pickSongs("all");
     return '<div class="mu-scrim" data-dj="autoclose"></div><div class="mu-sheet djt-sheet djt-autosheet" role="dialog" aria-label="Auto DJ"><b class="mu-sh-title">Auto DJ: what should it play?</b>' +
-      '<div class="djt-picklist"><div class="mu-sh-lbl">Play a playlist or folder</div><div class="mu-list djt-fold">' +
+      '<div class="djt-picklist"><div class="mu-sh-lbl">Play a playlist or folder (shuffled)</div><div class="mu-list djt-fold">' +
       folderRow("all", "All songs", songs.length, "autofolder") +
       playlists().map(function (p) { return folderRow("pl:" + p.id, p.name, pickSongs("pl:" + p.id).length, "autofolder"); }).join("") + "</div>" +
       '<div class="mu-sh-lbl">Or pick songs (it plays them in the order you tick them)</div>' +
@@ -786,7 +792,7 @@
   function autoLabel() {
     var a = S.autoSrc; if (!a) return "";
     if (a.type === "pick") return a.ids.length + " picked song" + (a.ids.length === 1 ? "" : "s");
-    return folderName(a.f);
+    return folderName(a.f) + (a.order ? " (shuffled)" : "");
   }
   var HELP = [
     ["Deck A", [["F", "Play / pause"], ["D", "Cue (paused: set cue point, playing: jump back to it)"], ["S", "Sync to Deck B (tempo and beats)"], ["A", "Loop 4 beats on / off"], ["1 2 3 4", "Hot cues (empty: set, set: jump). Shift + number clears"], ["Q / W", "Tempo down / up 0.5% (key lock keeps the pitch)"], ["Z / X (hold)", "Nudge slower / faster to line up beats"], ["C", "Bass kill"], ["[", "Load the picked song"]]],
@@ -947,7 +953,7 @@
     else if (u === "pick") { S.pick = dk.id; S.pickFolder = null; paintPickHost(); }
     else if (u === "pickfolder") { S.pickFolder = b.dataset.f || null; paintPickHost(); var pl = $("djtPickList"); if (pl) pl.scrollTop = 0; }
     else if (u === "closepick") { S.pick = null; paintPickHost(); }
-    else if (u === "autofolder") setAutoDJ(true, { type: "f", f: b.dataset.f });
+    else if (u === "autofolder") setAutoDJ(true, { type: "f", f: b.dataset.f, order: shuffled(folderSongs(b.dataset.f).map(function (x) { return x.id; })) });
     else if (u === "autopicked") { var ps = S.autoPickSel || {}, sel = Object.keys(ps).sort(function (a, c) { return ps[a] - ps[c]; }); if (sel.length) setAutoDJ(true, { type: "pick", ids: sel }); }
     else if (u === "autoclose") { S.autoAsk = false; paintAutoSheet(); }
     else if (u === "load") { var s = songById(b.dataset.k), id = S.pick; S.pick = null; paintPickHost(); if (s && id) loadDeck(id, s); }
