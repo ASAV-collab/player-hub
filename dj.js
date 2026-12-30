@@ -21,8 +21,9 @@
     autoDJ: false, q: "", sel: 0, songs: [], loaded: false, noStore: false, pick: null, help: false, trans: null,
     raf: 0, dirty: false, shown: false, lightKey: ""
   };
-  function savePrefs() { saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints, folder: S.folder }); }
+  function savePrefs() { saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints, folder: S.folder, keylock: S.keylock }); }
   S.folder = typeof P.folder === "string" ? P.folder : "all";
+  S.keylock = P.keylock !== false; // songs keep their pitch when the tempo changes
   // ---------- this session's played songs ----------
   var sess = (function () {
     var x = loadJSON(SESS);
@@ -62,20 +63,78 @@
   };
   var HOT_COLORS = ["#F43F5E", "#F59E0B", "#22C55E", "#3B82F6"];
 
-  var WORKLET = 'class DJScratch extends AudioWorkletProcessor{constructor(){super();this.ch=null;this.len=0;this.pos=0;this.rate=0;this.sm=0;this.k=0.2;this.loop=false;this.la=0;this.lb=0;this.n=0;this.alive=true;' +
-    'this.port.onmessage=(e)=>{var d=e.data;if(d.t==="buf"){this.ch=d.ch;this.len=d.ch&&d.ch[0]?d.ch[0].length:0;this.pos=0;this.sm=0;this.rate=0;}' +
-    'else if(d.t==="rate"){this.rate=d.v;if(d.k)this.k=d.k;}' +
-    'else if(d.t==="pos"){this.pos=d.v;}' +
-    'else if(d.t==="loop"){this.loop=!!d.on;this.la=d.a||0;this.lb=d.b||0;}' +
-    'else if(d.t==="stop"){this.alive=false;}};}' +
-    'process(i,o){var out=o[0],n=out[0].length,ch=this.ch,len=this.len;' +
-    'if(!ch||!len){for(var c=0;c<out.length;c++)out[c].fill(0);return this.alive;}' +
-    'for(var s=0;s<n;s++){this.sm+=(this.rate-this.sm)*this.k;var p=this.pos;' +
-    'if(this.loop&&this.lb>this.la){var span=this.lb-this.la;if(p>=this.lb)p=this.la+((p-this.la)%span);else if(p<this.la)p=this.lb-((this.la-p)%span);}' +
-    'if(p>=0&&p<len-1){var i0=Math.floor(p),f=p-i0;for(var c2=0;c2<out.length;c2++){var src=ch[c2<ch.length?c2:ch.length-1];out[c2][s]=src[i0]+(src[i0+1]-src[i0])*f;}}' +
-    'else{for(var c3=0;c3<out.length;c3++)out[c3][s]=0;}' +
-    'p+=this.sm;if(p<0)p=0;if(p>len)p=len;this.pos=p;}' +
-    'this.n+=n;if(this.n>=1024){this.n=0;this.port.postMessage({pos:this.pos,rate:this.sm});}return this.alive;}}' +
+  // The deck's sound engine. It reads the song at any speed: plain "varispeed" like vinyl for scratching, brakes and
+  // spinbacks, and with key lock on it time-stretches instead (overlapping grains lined up by similarity), so a song
+  // played faster or slower by Sync or the tempo fader keeps its normal pitch.
+  function makeEngineClass() {
+    function Eng() {
+      this.ch = null; this.len = 0; this.pos = 0; this.rate = 0; this.sm = 0; this.k = 0.2;
+      this.loop = false; this.la = 0; this.lb = 0; this.kl = true; this.vari = false;
+      this.N = 2048; this.H = 1024; this.win = new Float32Array(this.N);
+      for (var i = 0; i < this.N; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / this.N);
+      this.oL = new Float32Array(this.N); this.oR = new Float32Array(this.N);
+      this.gi = this.H; this.prev = -1; this.grain = false; this.fade = 0;
+    }
+    Eng.prototype.msg = function (d) {
+      if (d.t === "buf") { this.ch = d.ch; this.len = d.ch && d.ch[0] ? d.ch[0].length : 0; this.pos = 0; this.sm = 0; this.rate = 0; this.reset(); }
+      else if (d.t === "rate") { this.rate = d.v; if (d.k) this.k = d.k; }
+      else if (d.t === "pos") { this.pos = d.v; this.reset(); }
+      else if (d.t === "loop") { this.loop = !!d.on; this.la = d.a || 0; this.lb = d.b || 0; }
+      else if (d.t === "kl") this.kl = !!d.on;
+      else if (d.t === "vari") this.vari = !!d.on;
+    };
+    Eng.prototype.reset = function () { this.oL.fill(0); this.oR.fill(0); this.gi = this.H; this.prev = -1; if (this.grain) this.fade = 256; };
+    Eng.prototype.wrap = function (p) {
+      if (this.loop && this.lb > this.la) { var span = this.lb - this.la; if (p >= this.lb) p = this.la + ((p - this.la) % span); else if (p < this.la && p >= this.la - span) p = this.lb - ((this.la - p) % span); }
+      return p;
+    };
+    Eng.prototype.at = function (c, i) { i = this.wrap(i); return i >= 0 && i < this.len ? c[i] : 0; };
+    Eng.prototype.newGrain = function () {
+      var N = this.N, H = this.H, oL = this.oL, oR = this.oR, c0 = this.ch[0], c1 = this.ch[this.ch.length > 1 ? 1 : 0], i;
+      oL.copyWithin(0, H); oR.copyWithin(0, H); oL.fill(0, N - H); oR.fill(0, N - H);
+      var s0 = Math.round(this.pos), best = s0;
+      if (this.prev >= 0) { // pick the start near s0 that best continues the previous grain
+        var cont = this.prev + H, bs = -1e30;
+        for (var d = -384; d <= 384; d += 8) {
+          var st = s0 + d, sc = 0;
+          for (var j = 0; j < 512; j += 4) sc += this.at(c0, cont + j) * this.at(c0, st + j);
+          if (sc > bs) { bs = sc; best = st; }
+        }
+      }
+      var w = this.win;
+      for (i = 0; i < N; i++) { var q = best + i; oL[i] += w[i] * this.at(c0, q); oR[i] += w[i] * this.at(c1, q); }
+      this.prev = best; this.gi = 0;
+      this.pos = this.wrap(this.pos + H * this.sm); if (this.pos > this.len) this.pos = this.len;
+    };
+    Eng.prototype.render = function (L, R, n) {
+      var ch = this.ch, len = this.len, s;
+      if (!ch || !len) { L.fill(0); if (R) R.fill(0); return; }
+      var c0 = ch[0], c1 = ch[ch.length > 1 ? 1 : 0];
+      for (s = 0; s < n; s++) {
+        this.sm += (this.rate - this.sm) * this.k;
+        var g = this.kl && !this.vari && this.sm > 0.5 && this.sm < 2 && Math.abs(this.rate - this.sm) < 0.05;
+        if (g !== this.grain) { this.grain = g; this.fade = 256; if (g) { this.oL.fill(0); this.oR.fill(0); this.gi = this.H; this.prev = -1; } }
+        var l, r;
+        if (g) {
+          if (this.gi >= this.H) this.newGrain();
+          l = this.oL[this.gi]; r = this.oR[this.gi]; this.gi++;
+        } else {
+          var p = this.wrap(this.pos);
+          if (p >= 0 && p < len - 1) { var i0 = Math.floor(p), f = p - i0; l = c0[i0] + (c0[i0 + 1] - c0[i0]) * f; r = c1[i0] + (c1[i0 + 1] - c1[i0]) * f; }
+          else { l = 0; r = 0; }
+          p += this.sm; if (p < 0) p = 0; if (p > len) p = len; this.pos = p;
+        }
+        if (this.fade > 0) { var fg = 1 - this.fade / 256; l *= fg; r *= fg; this.fade--; }
+        L[s] = l; if (R) R[s] = r;
+      }
+    };
+    return Eng;
+  }
+  var WORKLET = "var Eng=(" + makeEngineClass.toString() + ")();" +
+    'class DJScratch extends AudioWorkletProcessor{constructor(){super();this.e=new Eng();this.n=0;this.alive=true;' +
+    'this.port.onmessage=(ev)=>{var d=ev.data;if(d.t==="stop")this.alive=false;else this.e.msg(d);};}' +
+    'process(i,o){var out=o[0],L=out[0],R=out.length>1?out[1]:null;this.e.render(L,R,L.length);' +
+    'this.n+=L.length;if(this.n>=1024){this.n=0;this.port.postMessage({pos:this.e.pos,rate:this.e.sm});}return this.alive;}}' +
     'registerProcessor("dj-scratch",DJScratch);';
 
   var ctx = null, workletReady = null, master = null;
@@ -166,35 +225,21 @@
       var n = new AudioWorkletNode(ctx, "dj-scratch", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
       n.port.onmessage = function (e) { if (e.data && typeof e.data.pos === "number") { dk.pos = e.data.pos; dk.rate = e.data.rate; } };
       n.connect(dk.low); dk.node = n;
+      n.port.postMessage({ t: "kl", on: S.keylock });
     } else {
-      // Fallback for browsers without AudioWorklet: same varispeed reader on the main thread.
-      var sp = ctx.createScriptProcessor(1024, 0, 2), st = { ch: null, len: 0, pos: 0, rate: 0, sm: 0, k: 0.2, loop: false, la: 0, lb: 0 };
-      sp._st = st;
+      // Fallback for browsers without AudioWorklet: the same engine on the main thread.
+      var sp = ctx.createScriptProcessor(1024, 0, 2), Eng = makeEngineClass(), st = new Eng();
+      st.kl = S.keylock; sp._st = st;
       sp.onaudioprocess = function (ev) {
-        var L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.numberOfChannels > 1 ? ev.outputBuffer.getChannelData(1) : null, n = L.length;
-        if (!st.ch || !st.len) { L.fill(0); if (R) R.fill(0); return; }
-        var c0 = st.ch[0], c1 = st.ch[st.ch.length > 1 ? 1 : 0];
-        for (var s = 0; s < n; s++) {
-          st.sm += (st.rate - st.sm) * st.k; var p = st.pos;
-          if (st.loop && st.lb > st.la) { var span = st.lb - st.la; if (p >= st.lb) p = st.la + ((p - st.la) % span); else if (p < st.la) p = st.lb - ((st.la - p) % span); }
-          if (p >= 0 && p < st.len - 1) { var i0 = Math.floor(p), f = p - i0; L[s] = c0[i0] + (c0[i0 + 1] - c0[i0]) * f; if (R) R[s] = c1[i0] + (c1[i0 + 1] - c1[i0]) * f; }
-          else { L[s] = 0; if (R) R[s] = 0; }
-          p += st.sm; if (p < 0) p = 0; if (p > st.len) p = st.len; st.pos = p;
-        }
-        dk.pos = st.pos; dk.rate = st.sm;
+        var L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.numberOfChannels > 1 ? ev.outputBuffer.getChannelData(1) : null;
+        st.render(L, R, L.length); dk.pos = st.pos; dk.rate = st.sm;
       };
       sp.connect(dk.low); dk.sp = sp;
     }
   }
   function send(dk, msg) {
     if (dk.node) { try { dk.node.port.postMessage(msg); } catch (e) {} return; }
-    if (dk.sp) {
-      var st = dk.sp._st;
-      if (msg.t === "buf") { st.ch = msg.ch; st.len = msg.ch && msg.ch[0] ? msg.ch[0].length : 0; st.pos = 0; st.sm = 0; st.rate = 0; }
-      else if (msg.t === "rate") { st.rate = msg.v; if (msg.k) st.k = msg.k; }
-      else if (msg.t === "pos") st.pos = msg.v;
-      else if (msg.t === "loop") { st.loop = !!msg.on; st.la = msg.a || 0; st.lb = msg.b || 0; }
-    }
+    if (dk.sp) dk.sp._st.msg(msg);
   }
   function setRate(dk, v, k) { send(dk, { t: "rate", v: v, k: k || 0 }); }
   function setPos(dk, samples) { samples = clamp(samples, 0, dk.buf ? dk.buf.length : 0); dk.pos = samples; send(dk, { t: "pos", v: samples }); }
@@ -398,11 +443,11 @@
     if (!dk.buf) return;
     var now = performance.now();
     if (kind === "brake") {
-      dk.fxUntil = now + 1400; setRate(dk, 0, 0.012);
-      setTimeout(function () { dk.fxUntil = 0; dk.playing = false; applyBase(dk, 0.05); paintDeck(dk); }, 1400);
+      dk.fxUntil = now + 1400; send(dk, { t: "vari", on: true }); setRate(dk, 0, 0.012);
+      setTimeout(function () { dk.fxUntil = 0; dk.playing = false; applyBase(dk, 0.05); send(dk, { t: "vari", on: false }); paintDeck(dk); }, 1400);
     } else if (kind === "spin") {
-      dk.fxUntil = now + 700; setRate(dk, -3, 0.3);
-      setTimeout(function () { dk.fxUntil = 0; applyBase(dk, 0.08); }, 700);
+      dk.fxUntil = now + 700; send(dk, { t: "vari", on: true }); setRate(dk, -3, 0.3);
+      setTimeout(function () { dk.fxUntil = 0; applyBase(dk, 0.08); send(dk, { t: "vari", on: false }); }, 700);
     } else if (kind === "cut") { dk.cut = !dk.cut; applyVol(dk); paintDeck(dk); }
   }
   function airhorn() {
@@ -547,6 +592,7 @@
     try { el.setPointerCapture(e.pointerId); } catch (x) {}
     if (ctx && ctx.state !== "running") { try { ctx.resume().catch(function () {}); } catch (x) {} }
     dk.scratch = { pid: e.pointerId, last: platterAngle(el, e.clientX, e.clientY), t: performance.now(), v: 0 };
+    send(dk, { t: "vari", on: true });
     dk.fxUntil = 0;
     setRate(dk, 0, 0.55); // hand on the record: it stops
     el.classList.add("held");
@@ -569,7 +615,7 @@
   }
   function onUp(e) {
     var dk = deckForPointer(e.pointerId); if (!dk) return;
-    dk.scratch = null;
+    dk.scratch = null; send(dk, { t: "vari", on: false });
     var el = platterEl(dk.id); if (el) el.classList.remove("held");
     if (S.dirty) { S.dirty = false; setTimeout(render, 0); }
     applyBase(dk, dk.playing ? 0.05 : 0.12); // spin back up, or stop if paused
@@ -599,8 +645,8 @@
         '<div class="djt-ring" id="djtRing' + id + '"></div>' +
         '<div class="djt-vinyl" id="djtVinyl' + id + '"><div class="djt-label"><span>' + id + '</span></div><div class="djt-marker"></div></div>' +
         '<div class="djt-strobe"></div></div>' +
-        '<div class="djt-pitch"><span class="djt-lbl">Pitch</span><input type="range" class="djt-pf" data-pitch="' + id + '" min="-16" max="16" step="0.1" value="' + (-dk.pitch) + '" aria-label="Deck ' + id + ' pitch"><span class="djt-pv" id="djtPitch' + id + '">' + pitchText(dk) + '</span>' +
-        '<div class="djt-pbtns"><button type="button" class="djt-mini" data-dj="pdown" data-d="' + id + '" aria-label="Pitch down">&minus;' + kb(K.pdown) + '</button><button type="button" class="djt-mini" data-dj="pup" data-d="' + id + '" aria-label="Pitch up">+' + kb(K.pup) + '</button></div>' +
+        '<div class="djt-pitch"><span class="djt-lbl">Tempo</span><input type="range" class="djt-pf" data-pitch="' + id + '" min="-16" max="16" step="0.1" value="' + (-dk.pitch) + '" aria-label="Deck ' + id + ' tempo"><span class="djt-pv" id="djtPitch' + id + '">' + pitchText(dk) + '</span>' +
+        '<div class="djt-pbtns"><button type="button" class="djt-mini" data-dj="pdown" data-d="' + id + '" aria-label="Tempo down">&minus;' + kb(K.pdown) + '</button><button type="button" class="djt-mini" data-dj="pup" data-d="' + id + '" aria-label="Tempo up">+' + kb(K.pup) + '</button></div>' +
         '<button type="button" class="djt-mini" data-dj="pitch0" data-d="' + id + '">0%</button></div></div>' +
       '<div class="djt-status" id="djtStatus' + id + '">' + esc(dk.status) + '</div>' +
       '<div class="djt-btns">' +
@@ -635,6 +681,7 @@
       '<div class="djt-xfrow"><span>A</span><input type="range" class="djt-xf" id="djtXf" min="0" max="100" step="1" value="' + Math.round(S.xf * 100) + '" aria-label="Crossfader"><span>B</span></div>' +
       '<div class="djt-xfkeys">' + (S.hints ? "<kbd class=\"djt-kbd\">&larr;</kbd> <kbd class=\"djt-kbd\">&rarr;</kbd> crossfader" : "") + '</div>' +
       '<button type="button" class="djt-btn trans" id="djtTrans" data-dj="trans"><span id="djtTransT">&#8644; Auto mix</span>' + kb("T") + '</button>' +
+      '<button type="button" class="djt-btn keylock' + (S.keylock ? " on" : "") + '" id="djtKeylock" data-dj="keylock" aria-pressed="' + S.keylock + '" title="Keeps each song at its normal pitch when Sync or the tempo fader speeds it up or slows it down">&#128274; Key lock ' + (S.keylock ? "on" : "off") + '</button>' +
       '<label class="djt-sens">Mix length <b id="djtBlendV">' + S.blend + ' s</b><input type="range" id="djtBlend" min="4" max="32" step="1" value="' + S.blend + '" aria-label="Mix length in seconds"></label>' +
       '<div class="djt-mfoot"><button type="button" class="djt-mini horn" data-dj="horn">&#128227; Airhorn' + kb("H") + '</button>' +
       '<label class="djt-sens">Scratch feel <input type="range" id="djtSens" min="0.5" max="2" step="0.1" value="' + S.sens + '" aria-label="Scratch sensitivity"></label></div></div>';
@@ -741,8 +788,8 @@
     return folderName(a.f);
   }
   var HELP = [
-    ["Deck A", [["F", "Play / pause"], ["D", "Cue (paused: set cue point, playing: jump back to it)"], ["S", "Sync to Deck B (tempo and beats)"], ["A", "Loop 4 beats on / off"], ["1 2 3 4", "Hot cues (empty: set, set: jump). Shift + number clears"], ["Q / W", "Pitch down / up 0.5%"], ["Z / X (hold)", "Nudge slower / faster to line up beats"], ["C", "Bass kill"], ["[", "Load the picked song"]]],
-    ["Deck B", [["J", "Play / pause"], ["K", "Cue"], ["L", "Sync to Deck A"], [";", "Loop 4 beats on / off"], ["7 8 9 0", "Hot cues. Shift + number clears"], ["O / P", "Pitch down / up 0.5%"], ["N / M (hold)", "Nudge slower / faster"], [",", "Bass kill"], ["]", "Load the picked song"]]],
+    ["Deck A", [["F", "Play / pause"], ["D", "Cue (paused: set cue point, playing: jump back to it)"], ["S", "Sync to Deck B (tempo and beats)"], ["A", "Loop 4 beats on / off"], ["1 2 3 4", "Hot cues (empty: set, set: jump). Shift + number clears"], ["Q / W", "Tempo down / up 0.5% (key lock keeps the pitch)"], ["Z / X (hold)", "Nudge slower / faster to line up beats"], ["C", "Bass kill"], ["[", "Load the picked song"]]],
+    ["Deck B", [["J", "Play / pause"], ["K", "Cue"], ["L", "Sync to Deck A"], [";", "Loop 4 beats on / off"], ["7 8 9 0", "Hot cues. Shift + number clears"], ["O / P", "Tempo down / up 0.5%"], ["N / M (hold)", "Nudge slower / faster"], [",", "Bass kill"], ["]", "Load the picked song"]]],
     ["Mixer", [["\u2190 / \u2192", "Crossfader (Shift: all the way)"], ["T", "Auto mix into the other deck over your mix length (press again to finish now)"], ["H", "Airhorn"]]],
     ["Songs", [["\u2191 / \u2193", "Pick a song in the list"], ["/", "Search songs"], ["Enter (in search)", "Load the picked song on the deck that isn't playing"]]],
     ["App", [["?", "Show or hide this list"], ["Esc", "Close this list, or go back Home"]]]
@@ -905,7 +952,7 @@
     else if (u === "load") { var s = songById(b.dataset.k), id = S.pick; S.pick = null; paintPickHost(); if (s && id) loadDeck(id, s); }
     else if (u === "loadto") { var s2 = songById(b.dataset.k); if (s2) loadDeck(b.dataset.to, s2); }
     else if (u === "sel") { S.sel = +b.dataset.i; paintSel(false); }
-    else if (u === "folder") { S.folder = b.dataset.f; S.sel = 0; P.folder = S.folder; saveJSON(PREFS, { sens: S.sens, blend: S.blend, hints: S.hints, folder: S.folder }); paintFolders(); paintLib(); var ll = $("djtLibList"); if (ll) ll.scrollTop = 0; }
+    else if (u === "folder") { S.folder = b.dataset.f; S.sel = 0; P.folder = S.folder; savePrefs(); paintFolders(); paintLib(); var ll = $("djtLibList"); if (ll) ll.scrollTop = 0; }
     else if (u === "back") { sess.back[b.dataset.k] = true; saveSess(); paintLib(); paintFolders(); var bs = songById(b.dataset.k); toast("\u201c" + (bs ? bs.title : "Song") + "\u201d is back in the list (it stays in Played too)"); }
     else if (u === "newsess") { S.askNew = true; paintFolders(); }
     else if (u === "newsessno") { S.askNew = false; paintFolders(); }
@@ -915,6 +962,11 @@
     else if (u === "eqreset") { dk.eq = { low: 0, mid: 0, high: 0 }; dk.kill = { low: false, mid: false, high: false }; applyEq(dk); render(); }
     else if (u === "brake" || u === "spin" || u === "cut" || u === "horn") fx(dk || D.A, u);
     else if (u === "trans") transition();
+    else if (u === "keylock") {
+      S.keylock = !S.keylock; savePrefs(); send(D.A, { t: "kl", on: S.keylock }); send(D.B, { t: "kl", on: S.keylock });
+      b.classList.toggle("on", S.keylock); b.setAttribute("aria-pressed", S.keylock); b.innerHTML = "&#128274; Key lock " + (S.keylock ? "on" : "off");
+      toast(S.keylock ? "Key lock on: songs keep their normal pitch when the tempo changes" : "Key lock off: tempo changes move the pitch, like vinyl");
+    }
     else if (u === "auto") setAutoDJ(!S.autoDJ);
     else if (u === "help") { S.help = true; render(); }
     else if (u === "closehelp") { S.help = false; render(); }

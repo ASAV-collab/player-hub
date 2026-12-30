@@ -1163,3 +1163,5 @@ body:has(#musicRoot.has-mini) .dj-mini{bottom:calc(var(--safe-b,0px) + 92px)}
 .djt-picklist .mu-list{flex:none}
 .djt-pback{align-self:flex-start}
 .djt-autosheet .mu-picks{max-height:none}
+.djt-btn.keylock{flex:none;height:36px;font-size:12.5px}
+.djt-btn.keylock.on{border-color:#34D399;color:#6EE7B7;box-shadow:0 0 8px rgba(52,211,153,.3)}
