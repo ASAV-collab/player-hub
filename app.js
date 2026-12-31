@@ -681,7 +681,7 @@
         if (days.length) rec.days = days; else delete rec.days;
         if (date) rec.date = date; else delete rec.date;
         if (!x) state.tasks.push(rec);
-        save(); closeModal(); renderTasks(); renderDay(); renderCalendar();
+        save(); closeModal(); renderTasks(); renderDay(); renderCalendar(); if (currentTab === "home") renderHomeToday();
       };
     });
   }
@@ -1226,8 +1226,50 @@
       '<button type="button" class="hwd hwd-wx" data-hw="weather"><span class="hwd-lbl">' + (wx ? esc(wx.name) : "&#9925; Weather") + '</span><b class="hwd-big">' + (wx ? wx.icon + " " + wx.temp : "&#9925;") + '</b><span class="hwd-sub">' + (wx ? esc(wx.text) : "Tap to set up") + "</span></button>" +
       '<button type="button" class="hwd hwd-task" data-hw="tasks" aria-label="Weekly Task, ' + wkDone + ' out of 7 days this week"><span class="hwd-lbl">&#9989; Weekly Task</span><b class="hwd-big">' + wkDone + '/7 days</b><span class="hwd-sub hwd-wk">' + wkDots + " &#128293; " + streak() + "</span></button>";
     if (window.PlayerHubWeather && window.PlayerHubWeather.prefetch) window.PlayerHubWeather.prefetch();
+    renderHomeToday();
     renderCustomApps();
   }
+  // ---------- home: small calendar + today's tasks, right under the clock ----------
+  var htOff = 0; // months away from this month in the small calendar
+  function renderHomeToday() {
+    var now = new Date(), t = todayKey();
+    var base = new Date(now.getFullYear(), now.getMonth() + htOff, 1), y = base.getFullYear(), m = base.getMonth();
+    $("htMonth").textContent = MONTHS[m] + (y !== now.getFullYear() ? " " + y : "");
+    var start = new Date(y, m, 1 - base.getDay()), cells = "";
+    for (var i = 0; i < 42; i++) {
+      var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), k = keyOf(d);
+      if (i === 35 && d.getMonth() !== m) break;
+      var cls = "ht-day" + (d.getMonth() !== m ? " other" : "") + (k === t ? " today" : "") + (holidaysOn(k).length ? " hol" : "") + (dayFinished(k) ? " fin" : "");
+      var dot = notesOn(k).length ? '<i class="ht-dot"></i>' : "";
+      cells += '<button type="button" class="' + cls + '" data-k="' + k + '" aria-label="' + DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + '">' + d.getDate() + dot + "</button>";
+    }
+    $("htGrid").innerHTML = cells;
+    var list = todaysTasks(), dn = list.filter(function (x) { return isDone(x.id, t); }).length;
+    $("htTaskTitle").innerHTML = "Today's tasks <span>" + dn + "/" + list.length + "</span>";
+    // not-done first, then done, so what's left is on top
+    var sorted = list.filter(function (x) { return !isDone(x.id, t); }).concat(list.filter(function (x) { return isDone(x.id, t); }));
+    var MAX = 7, rows = sorted.slice(0, MAX).map(function (x) {
+      var on = isDone(x.id, t);
+      return '<div class="ht-row' + (on ? " done" : "") + '" data-id="' + esc(x.id) + '"><button type="button" class="ht-ck" data-ht-ck aria-label="' + (on ? "Uncheck " : "Check off ") + esc(x.title) + '">' + (on ? CK : UN) + '</button><button type="button" class="ht-tt" data-ht="tasks">' + esc(x.title) + (x.remindAt ? ' <small>&#9200; ' + fmtTime12(x.remindAt) + "</small>" : "") + "</button></div>";
+    });
+    if (sorted.length > MAX) rows.push('<button type="button" class="ht-more" data-ht="tasks">+' + (sorted.length - MAX) + " more</button>");
+    $("htList").innerHTML = rows.length ? rows.join("") : '<div class="ht-empty">No tasks today. Tap <b>+ Add</b> to add one.</div>';
+  }
+  $("htPrev").addEventListener("click", function () { htOff--; renderHomeToday(); });
+  $("htNext").addEventListener("click", function () { htOff++; renderHomeToday(); });
+  $("htAdd").addEventListener("click", function () { taskModal(null, "", true, todayKey()); });
+  $("htGrid").addEventListener("click", function (e) {
+    var c = e.target.closest(".ht-day"); if (!c) return;
+    selected = c.dataset.k; var d = dateOf(selected); viewY = d.getFullYear(); viewM = d.getMonth();
+    showTab("cal");
+  });
+  $("homeToday").addEventListener("click", function (e) {
+    var ck = e.target.closest("[data-ht-ck]");
+    if (ck) { var id = ck.closest(".ht-row").dataset.id, t = todayKey(); setDone(id, t, !isDone(id, t)); renderAll(); return; }
+    var g = e.target.closest("[data-ht]"); if (!g) return;
+    if (g.dataset.ht === "cal") { htOff = 0; selected = todayKey(); var n = new Date(); viewY = n.getFullYear(); viewM = n.getMonth(); }
+    showTab(g.dataset.ht);
+  });
   // ---------- custom link apps ("+ Add App"), saved only in your own account ----------
   var APP_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#64748B"];
   // Open a saved home-screen link. In the Windows "All in One" app (Edge), hand it to Opera GX
