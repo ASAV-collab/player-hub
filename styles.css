@@ -1279,3 +1279,9 @@ body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}
   .hwd-points .hwd-pm b{font-size:22px}
   .hwd-points .hwd-pm small{font-size:12px}
 }
+
+/* "Laptop only" apps: hidden on phones and tablets; faded with a label while editing the home screen there */
+html.is-phone .app.pc-only{display:none}
+html.is-phone .home-grid.editing .app.pc-only,html.is-phone .fsheet.editing .app.pc-only{display:flex;opacity:.45}
+html.is-phone .home-grid.editing .app.pc-only .app-nm::after{content:" (laptop)";font-size:.85em}
+.lk-where{margin-top:4px}
