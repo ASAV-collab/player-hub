@@ -1270,3 +1270,12 @@ body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}
 .pt-devs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .pt-devs button{min-height:36px;padding:0 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);color:var(--muted2);font-size:14px;font-weight:700;cursor:pointer}
 .pt-devs button[aria-pressed="true"]{background:#F59E0B;border-color:#F59E0B;color:#1A1205}
+
+/* Phone and tablet only: Points widget gets its own full row; Weather and Weekly Task share the next row (PC layout unchanged) */
+@media (max-width:1023px){
+  .home-widget{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .home-widget .hwd-points{grid-column:1 / -1;min-height:0}
+  .hwd-points .hwd-pm{gap:28px}
+  .hwd-points .hwd-pm b{font-size:22px}
+  .hwd-points .hwd-pm small{font-size:12px}
+}
