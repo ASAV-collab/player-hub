@@ -1259,3 +1259,11 @@ body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}
 .pt-num input{width:96px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line2);background:var(--input,var(--panel2));color:var(--text);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .pt-q{display:flex;gap:5px}
 .pt-q .btn{min-width:46px}
+
+/* Points widget: gift cards and cash side by side (no total points) */
+.hwd-pm{display:flex;gap:12px;width:100%;min-width:0}
+.hwd-pm>span{display:flex;flex-direction:column;min-width:0}
+.hwd-pm small{font-size:11px;opacity:.88;white-space:nowrap}
+.hwd-pm b{font-size:18px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:360px){ .hwd-pm{gap:8px} .hwd-pm b{font-size:15px} }
+@media (min-width:1024px){ .hwd-pm b{font-size:24px} .hwd-pm small{font-size:12.5px} }
