@@ -16,7 +16,7 @@
 
   // ---------- state ----------
   function fresh() {
-    return { v: 1, theme: "space", themeV: 2, profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], playlists: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 } };
+    return { v: 1, theme: "space", themeV: 2, profile: { name: "", subtitle: "" }, banks: [], goals: [], tasks: [], folders: seedFolders(), links: [], places: [], memos: [], playlists: [], done: {}, days: {}, sound: true, chips: { balance: 500, updatedAt: 0, settled: "", lastDaily: "" }, homeOrder: { order: [], folders: {}, updatedAt: 0 }, homeSides: { left: [], right: [], updatedAt: 0 } };
   }
   // starter task folders (fixed ids so every device creates the same ones; updatedAt 1 so a deletion always wins)
   function seedFolders() {
@@ -50,6 +50,10 @@
       var hf = {};
       if (d.homeOrder.folders && typeof d.homeOrder.folders === "object") Object.keys(d.homeOrder.folders).slice(0, 60).forEach(function (fid) { var f = d.homeOrder.folders[fid]; if (f && Array.isArray(f.items)) hf[fid] = { name: String(f.name || "Folder").slice(0, 20), items: f.items.map(String).slice(0, 100) }; });
       s.homeOrder = { order: d.homeOrder.order.map(String).slice(0, 200), folders: hf, updatedAt: typeof d.homeOrder.updatedAt === "number" ? d.homeOrder.updatedAt : 0 };
+    }
+    if (d.homeSides && typeof d.homeSides === "object") {
+      var sideList = function (l) { return Array.isArray(l) ? l.map(String).slice(0, 60) : []; };
+      s.homeSides = { left: sideList(d.homeSides.left), right: sideList(d.homeSides.right), updatedAt: typeof d.homeSides.updatedAt === "number" ? d.homeSides.updatedAt : 0 };
     }
     if (d.chips && typeof d.chips === "object") {
       var cb = Number(d.chips.balance);
@@ -1234,6 +1238,52 @@
     renderHomeToday();
     renderCustomApps();
   }
+  // ---------- PC: left and right side bars on the home screen (empty until you drag apps there) ----------
+  function homeSides() { if (!state.homeSides || typeof state.homeSides !== "object") state.homeSides = { left: [], right: [], updatedAt: 0 }; ["left", "right"].forEach(function (k) { if (!Array.isArray(state.homeSides[k])) state.homeSides[k] = []; }); return state.homeSides; }
+  function renderSides() {
+    var S = homeSides(), grid = $("homeGrid"), used = {};
+    ["left", "right"].forEach(function (side) {
+      var rail = $(side === "left" ? "sideLeft" : "sideRight"); if (!rail) return;
+      var html = S[side].map(function (k) {
+        var node = grid.querySelector('.app[data-key="' + k.replace(/"/g, "") + '"]'); if (!node) return "";
+        used[k] = true;
+        var ic = node.querySelector(".app-ic"), nm = node.querySelector(".app-nm");
+        return '<div class="side-app" data-key="' + esc(k) + '"><button type="button" class="side-open" title="' + esc(nm ? nm.textContent : "") + '">' + (ic ? ic.outerHTML : "") + '<span class="side-nm">' + esc(nm ? nm.textContent : "") + '</span></button><button type="button" class="side-x" aria-label="Take ' + esc(nm ? nm.textContent : "app") + ' off the side" title="Take off the side">&times;</button></div>';
+      }).join("");
+      rail.innerHTML = html + '<div class="side-empty">' + (html ? "Drag more apps here" : "Drag apps here") + "</div>";
+    });
+    Array.prototype.forEach.call(grid.querySelectorAll(".app[data-key]"), function (b) { b.classList.toggle("on-side", !!used[b.dataset.key]); });
+  }
+  function addToSide(key, side) {
+    var S = homeSides();
+    S.left = S.left.filter(function (k) { return k !== key; }); S.right = S.right.filter(function (k) { return k !== key; });
+    S[side].push(key); S.updatedAt = Date.now(); save(); renderSides();
+  }
+  function takeOffSide(key) {
+    var S = homeSides();
+    S.left = S.left.filter(function (k) { return k !== key; }); S.right = S.right.filter(function (k) { return k !== key; });
+    S.updatedAt = Date.now(); save(); renderSides();
+  }
+  function launchKey(key) {
+    if (key.indexOf("f:") === 0) { openFolder(key.slice(2)); return; }
+    if (key.indexOf("l:") === 0) { var l = state.links.filter(function (x) { return x.id === key.slice(2); })[0]; if (l && cleanUrl(l.url)) openSavedLink(cleanUrl(l.url)); return; }
+    var go = key.slice(2);
+    if (go === "points" || go === "health" || go === "recipes") { openSub(go); return; }
+    if (go === "settings") { settingsModal(); return; }
+    showTab(go);
+  }
+  ["sideLeft", "sideRight"].forEach(function (id) {
+    $(id).addEventListener("click", function (e) {
+      var it = e.target.closest(".side-app"); if (!it) return;
+      if (e.target.closest(".side-x")) { takeOffSide(it.dataset.key); return; }
+      launchKey(it.dataset.key);
+    });
+  });
+  function railAt(x, y) {
+    var list = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
+    for (var i = 0; i < list.length; i++) if (list[i].classList && list[i].classList.contains("side-rail")) return list[i];
+    return null;
+  }
   // ---------- home: Points widget (reads what the Points page saved; changes are made in Points) ----------
   function fmtPts(n) { return Math.round(n).toLocaleString(); }
   function pointsSummary() {
@@ -1505,6 +1555,7 @@
     nf.type = "button"; nf.className = "app"; nf.id = "newFolderBtn";
     nf.innerHTML = '<span class="app-ic ic-add ic-newf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.8v5.4M9.3 13.5h5.4"/></svg></span><span class="app-nm">New Folder</span>';
     grid.appendChild(nf);
+    renderSides();
     if ($("folderSheet") && !$("folderSheet").hidden) renderFolderSheet();
   }
   function saveHomeOrder() {
@@ -1646,6 +1697,8 @@
   function setHomeEditing(on) {
     homeEditing = !!on;
     $("homeGrid").classList.toggle("editing", homeEditing);
+    document.body.classList.toggle("home-editing", homeEditing);
+    if ($("homeHint")) $("homeHint").textContent = "Drag one app onto another to make a folder, or tap New Folder at the end." + (getComputedStyle($("sideLeft")).display !== "none" ? " Drag an app to the left or right side to keep it there." : "");
     $("homeDone").hidden = !homeEditing;
     if ($("homeHint")) $("homeHint").hidden = !homeEditing;
     if ($("folderSheet")) $("folderSheet").classList.toggle("editing", homeEditing);
@@ -1714,6 +1767,9 @@
     // Nothing moves the instant the finger touches another icon, so you can reach its middle.
     function moveDrag(e) {
       var el = press.el;
+      var rail = getComputedStyle($("sideLeft")).display !== "none" ? railAt(e.clientX, e.clientY) : null;
+      if (press.railEl !== rail) { if (press.railEl) press.railEl.classList.remove("drop-on"); press.railEl = rail; if (rail) rail.classList.add("drop-on"); }
+      if (rail) { clearMerge(); place(el, e); return; }
       var hit = document.elementFromPoint(e.clientX, e.clientY);
       var t = hit && hit.closest ? hit.closest(".app[data-key]") : null;
       if (t && t !== el && t.parentNode === grid) {
@@ -1756,11 +1812,13 @@
       if (scrollRAF) { cancelAnimationFrame(scrollRAF); scrollRAF = null; }
       if (press.drag) {
         var mk = press.mergeKey, dk = press.el.dataset.key; // a highlighted folder target still counts if iPhone cancels the touch
+        var toRail = press.railEl; if (toRail) { toRail.classList.remove("drop-on"); mk = null; }
         if (press.mergeEl) press.mergeEl.classList.remove("merge-target");
         clearTimeout(press.mergeTimer); clearTimeout(press.moveTimer);
         press.el.classList.remove("dragging"); press.el.style.transform = "";
         homeDragging = false; suppressUntil = Date.now() + 450;
         press = null;
+        if (toRail) { saveHomeOrder(); addToSide(dk, toRail.dataset.side); toast("Added to the " + toRail.dataset.side + " side"); return; }
         if (mk) {
           var made = mergeIntoFolder(dk, mk);
           if (made && mk.indexOf("f:") !== 0) {
