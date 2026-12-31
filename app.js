@@ -1221,13 +1221,34 @@
     var wkDone = 0, wkDots = weekKeys(0).map(function (k) { var on = dayFinished(k); if (on) wkDone++; return '<i class="' + (on ? "on" : "") + (k === todayKey() ? " now" : "") + '"></i>'; }).join("");
     var wx = window.PlayerHubWeather && window.PlayerHubWeather.summary ? window.PlayerHubWeather.summary() : null;
     var left = tot - dn;
+    // Money: the total, then every account with its balance
+    var accts = state.banks.map(function (b) { var v = Number(b.balance) || 0; return '<span class="hwd-acct"><span>' + esc(b.name || "Account") + '</span><b' + (v < 0 ? ' class="neg"' : "") + ">" + money(v) + "</b></span>"; }).join("");
+    var pt = pointsSummary();
     $("homeWidget").innerHTML =
-      '<button type="button" class="hwd hwd-money" data-hw="card"><span class="hwd-lbl">&#128176; Money</span><b class="hwd-big" id="hwMoney">' + money(totalBalance()) + '</b><span class="hwd-sub">' + state.banks.length + " account" + (state.banks.length === 1 ? "" : "s") + "</span></button>" +
+      '<button type="button" class="hwd hwd-money" data-hw="card"><span class="hwd-lbl">&#128176; Money &middot; ' + state.banks.length + " account" + (state.banks.length === 1 ? "" : "s") + '</span><b class="hwd-big" id="hwMoney">' + money(totalBalance()) + "</b>" +
+        (accts ? '<span class="hwd-accts">' + accts + "</span>" : '<span class="hwd-sub">Tap to add an account</span>') + "</button>" +
+      '<button type="button" class="hwd hwd-points" data-hw="points" aria-label="Points, ' + (pt ? fmtPts(pt.total) + " points" : "tap to set up") + '"><span class="hwd-lbl">&#127942; Points</span><b class="hwd-big">' + (pt ? fmtPts(pt.total) : "0") + '</b><span class="hwd-sub">' + (pt ? (pt.apps ? pt.done + "/" + pt.apps + " done today" + (pt.today ? " &middot; +" + fmtPts(pt.today) : "") : "Tap to add an app") : "Tap to set up") + "</span></button>" +
       '<button type="button" class="hwd hwd-wx" data-hw="weather"><span class="hwd-lbl">' + (wx ? esc(wx.name) : "&#9925; Weather") + '</span><b class="hwd-big">' + (wx ? wx.icon + " " + wx.temp : "&#9925;") + '</b><span class="hwd-sub">' + (wx ? esc(wx.text) : "Tap to set up") + "</span></button>" +
       '<button type="button" class="hwd hwd-task" data-hw="tasks" aria-label="Weekly Task, ' + wkDone + ' out of 7 days this week"><span class="hwd-lbl">&#9989; Weekly Task</span><b class="hwd-big">' + wkDone + '/7 days</b><span class="hwd-sub hwd-wk">' + wkDots + " &#128293; " + streak() + "</span></button>";
     if (window.PlayerHubWeather && window.PlayerHubWeather.prefetch) window.PlayerHubWeather.prefetch();
     renderHomeToday();
     renderCustomApps();
+  }
+  // ---------- home: Points widget (reads what the Points page saved; changes are made in Points) ----------
+  function fmtPts(n) { return Math.round(n).toLocaleString(); }
+  function pointsSummary() {
+    var d = null;
+    try { d = window.PlayerHubSync && window.PlayerHubSync.points ? window.PlayerHubSync.points() : null; } catch (e) {}
+    if (!d) { try { d = JSON.parse(localStorage.getItem("pointsTracker.v1") || "null"); } catch (e) { d = null; } }
+    if (!d || !Array.isArray(d.apps)) return null;
+    var t = todayKey(), out = { total: 0, apps: 0, done: 0, today: 0 };
+    d.apps.forEach(function (a) {
+      if (!a || typeof a.name !== "string") return;
+      out.apps++; out.total += Number(a.points) || 0;
+      var e = a.log && a.log[t];
+      if (e && e.done) { out.done++; out.today += Number(e.amt) || 0; }
+    });
+    return out;
   }
   // ---------- home: small calendar + today's tasks, right under the clock ----------
   var htOff = 0; // months away from this month in the small calendar
@@ -1848,7 +1869,7 @@
       if (go === "settings") settingsModal(); else showTab(go);
     });
   })();
-  $("homeWidget").addEventListener("click", function (e) { var b = e.target.closest("[data-hw]"); if (b) showTab(b.dataset.hw); });
+  $("homeWidget").addEventListener("click", function (e) { var b = e.target.closest("[data-hw]"); if (!b) return; if (b.dataset.hw === "points") openSub("points"); else showTab(b.dataset.hw); });
   $("brandHome").addEventListener("click", function () { showTab("home"); });
   $("backHome").addEventListener("click", function () { showTab("home"); });
   setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);

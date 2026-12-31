@@ -1205,3 +1205,17 @@ body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}
   .ht-day{height:36px;font-size:14.5px}
   .home-sec{margin:6px 2px -8px}
 }
+
+/* Home widgets: Money lists every account; small Points widget */
+.home-widget .hwd-money{grid-column:1 / -1;min-height:0}
+.hwd-points{background:linear-gradient(160deg,#F59E0B,#92400E);--tint:#F59E0B}
+.hwd-accts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:3px 16px;width:100%;margin-top:2px}
+.hwd-acct{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;font-size:13px}
+.hwd-acct span{opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.hwd-acct b{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hwd-acct b.neg{color:#FCA5A5}
+@media (min-width:1024px){
+  #view-home .home-widget{grid-template-columns:1.7fr 1fr 1fr 1fr}
+  #view-home .home-widget .hwd-money{grid-column:auto;min-height:132px}
+  .hwd-acct{font-size:14px}
+}

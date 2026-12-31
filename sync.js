@@ -226,8 +226,16 @@
   }
 
   // ---------------- download (realtime) ----------------
+  var cloudPoints = null; // what the Points page saved in this account, for the home Points widget
   function handleSnapshot(snap) {
     if (!user) return;
+    try {
+      var pd = snap.exists ? snap.data().points : null;
+      if (pd && typeof pd === "object" && JSON.stringify(pd) !== JSON.stringify(cloudPoints)) {
+        cloudPoints = pd;
+        if (window.PlayerHub && window.PlayerHub.refreshHome) window.PlayerHub.refreshHome();
+      }
+    } catch (e) {}
     if (snap.metadata && snap.metadata.hasPendingWrites) return;
     var cloud = cloudBundle(snap);
     var m = app.getMeta();
@@ -395,6 +403,7 @@
 
   window.PlayerHubSync = {
     start: start,
+    points: function () { return user ? cloudPoints : null; },
     onLocalChange: function () { if (applying) return; if (user && ready) schedulePush(); },
     _state: function () { return { uid: user && user.uid, ready: ready }; },
     // shared Firebase handles for the Games and Friends sections
