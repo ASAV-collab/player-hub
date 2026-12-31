@@ -1443,7 +1443,58 @@
         return;
       } catch (e) {}
     }
+    if (mobile && openNativeApp(url)) return;
     window.open(url, "_blank", "noopener,noreferrer");
+  }
+  // Phones: open well-known services in their own installed app instead of a browser inside the hub.
+  // Android: an intent link opens the app, and Chrome goes to the website by itself when the app isn't installed.
+  // iPhone/iPad: try the app's own link; if the app doesn't open, offer the website and remember that for a week.
+  var NATIVE_APPS = [
+    { d: ["discord.com", "discord.gg"], ios: "discord://", pkg: "com.discord" },
+    { d: ["roblox.com"], ios: "roblox://", pkg: "com.roblox.client" },
+    { d: ["ebay.com"], ios: "ebay://", pkg: "com.ebay.mobile" },
+    { d: ["amazon.com"], ios: "com.amazon.mobile.shopping.web://", pkg: "com.amazon.mShop.android.shopping" },
+    { d: ["spotify.com"], ios: "spotify://", pkg: "com.spotify.music" },
+    { d: ["youtube.com", "youtu.be"], ios: "youtube://", pkg: "com.google.android.youtube" },
+    { d: ["netflix.com"], ios: "nflx://", pkg: "com.netflix.mediaclient" },
+    { d: ["drive.google.com"], ios: "googledrive://", pkg: "com.google.android.apps.docs" },
+    { d: ["mail.google.com", "gmail.com"], ios: "googlegmail://", pkg: "com.google.android.gm" },
+    { d: ["paypal.com"], ios: "paypal://", pkg: "com.paypal.android.p2pmobile" },
+    { d: ["cash.app"], ios: "cashme://", pkg: "com.squareup.cash" },
+    { d: ["chime.com"], ios: "", pkg: "com.onedebit.chime" },
+    { d: ["capcut.com"], ios: "capcut://", pkg: "com.lemon.lvoverseas" }
+  ];
+  function nativeAppFor(url) {
+    var h; try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
+    for (var i = 0; i < NATIVE_APPS.length; i++) for (var j = 0; j < NATIVE_APPS[i].d.length; j++) { var d = NATIVE_APPS[i].d[j]; if (h === d || h.slice(-(d.length + 1)) === "." + d) return NATIVE_APPS[i]; }
+    return null;
+  }
+  function androidIntent(url, pkg) {
+    var u = new URL(url);
+    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;package=" + pkg + ";S.browser_fallback_url=" + encodeURIComponent(url) + ";end";
+  }
+  function openNativeApp(url) {
+    var app = nativeAppFor(url); if (!app) return false;
+    var ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) { location.href = androidIntent(url, app.pkg); return true; }
+    if (!app.ios) return false;
+    var key = "aio-noapp-" + app.pkg, seen = 0;
+    try { seen = +localStorage.getItem(key) || 0; } catch (e) {}
+    if (seen && Date.now() - seen < 7 * 86400000) return false; // this phone didn't have the app lately: open the website
+    var left = false;
+    var onHide = function () { if (document.hidden) { left = true; try { localStorage.removeItem(key); } catch (e) {} } };
+    document.addEventListener("visibilitychange", onHide);
+    location.href = app.ios;
+    setTimeout(function () {
+      document.removeEventListener("visibilitychange", onHide);
+      if (left || document.hidden) return;
+      try { localStorage.setItem(key, String(Date.now())); } catch (e) {}
+      openModal("Open the website?", '<p class="modalsub">The app didn\'t open, so it may not be on this phone. You can use the website instead.</p><div class="m-actions"><button class="btn" type="button" id="naNo">Cancel</button><button class="btn primary" type="button" id="naWeb">Open website</button></div>', function (m) {
+        m.querySelector("#naNo").onclick = closeModal;
+        m.querySelector("#naWeb").onclick = function () { closeModal(); window.open(url, "_blank", "noopener,noreferrer"); };
+      });
+    }, 1600);
+    return true;
   }
   function cleanUrl(raw) {
     var s = String(raw || "").trim(); if (!s) return null;
