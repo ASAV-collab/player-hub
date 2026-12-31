@@ -1836,7 +1836,8 @@
       var el = e.target.closest(".app[data-key]"); if (!el || e.target.closest(".app-del")) return;
       press = { el: el, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, armed: false, timer: null, armTimer: null };
       // while wiggling, a quick swipe scrolls; touch and hold for a moment, then move, to drag
-      if (homeEditing) press.armTimer = setTimeout(function () { if (press) press.armed = true; }, e.pointerType === "mouse" ? 0 : 150);
+      if (homeEditing && e.pointerType === "mouse") press.armed = true; // a mouse can drag right away
+      else if (homeEditing) press.armTimer = setTimeout(function () { if (press) press.armed = true; }, 150);
       else press.timer = setTimeout(function () {
         if (!press) return;
         setHomeEditing(true); press.armed = true; suppressUntil = Date.now() + 450;
