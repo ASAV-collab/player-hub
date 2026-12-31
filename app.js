@@ -1847,7 +1847,7 @@
       if (!press || e.pointerId !== press.id) return;
       if (!press.drag) {
         if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 8) {
-          if (press.armed) startDrag(e); else { clearTimeout(press.timer); press = null; }
+          if (press.armed) { startDrag(e); lastPos = { clientX: e.clientX, clientY: e.clientY }; moveDrag(lastPos); } else { clearTimeout(press.timer); press = null; }
         }
         return;
       }
