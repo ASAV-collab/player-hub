@@ -1293,17 +1293,17 @@
     return d && Array.isArray(d.apps) ? d : null;
   }
   function pointsApps(d) { return d.apps.filter(function (a) { return a && typeof a.name === "string"; }); }
-  // gift card and cash money: what you have (entries you added in Points) + gift card points at 1,000 = $1 + cash goal worth x progress
+  // gift card and cash money: what you have (entries you added in Points) + goal worth x progress (gift card apps with no worth: 1,000 points = $1)
   function pointsMoney(d) {
     var apps = pointsApps(d), out = { gift: { have: 0, up: 0 }, cash: { have: 0, up: 0 } };
     var payOf = function (id) { for (var i = 0; i < apps.length; i++) if (String(apps[i].id) === String(id)) return apps[i].pay === "cash" ? "cash" : "gift"; return null; };
     (Array.isArray(d.balances) ? d.balances : []).forEach(function (b) { var t = b && payOf(b.app); if (t && isFinite(+b.amt)) out[t].have += +b.amt; });
     apps.forEach(function (a) {
-      var p = Math.max(0, +a.points || 0);
-      // gift card apps: every 1,000 points counts as $1
-      if (a.pay !== "cash") { out.gift.up += p / 1000; return; }
-      var w = Math.max(0, +a.worth || 0), g = Math.max(1, +a.goal || 1); if (!w) return;
-      out.cash.up += w * Math.min(1, p / g);
+      var p = Math.max(0, +a.points || 0), w = Math.max(0, +a.worth || 0), g = Math.max(1, +a.goal || 1), t = a.pay === "cash" ? "cash" : "gift";
+      // the app's own rate when its goal has a worth set (worth x progress, like cash apps);
+      // a gift card app with no worth set counts every 1,000 points as $1
+      if (w) out[t].up += w * Math.min(1, p / g);
+      else if (t === "gift") out.gift.up += p / 1000;
     });
     out.gift.total = out.gift.have + out.gift.up; out.cash.total = out.cash.have + out.cash.up;
     return out;
@@ -1351,7 +1351,7 @@
     var m = pointsMoney(shown);
     box.innerHTML =
       (multi ? '<div class="pt-devs" role="group" aria-label="Device">' + devs.map(function (x) { return '<button type="button" data-ptdev="' + esc(x.id) + '" aria-pressed="' + (sel === x.id) + '">' + esc(x.name) + "</button>"; }).join("") + '<button type="button" data-ptdev="*" aria-pressed="' + (sel === "*") + '">All</button></div>' : "") +
-      '<div class="pt-money"><div><span>&#127873; Gift cards</span><b>' + money(m.gift.total) + '</b><small>Have ' + money(m.gift.have) + " &middot; From points " + money(m.gift.up) + ' (1,000 = $1)</small></div>' +
+      '<div class="pt-money"><div><span>&#127873; Gift cards</span><b>' + money(m.gift.total) + '</b><small>Have ' + money(m.gift.have) + " &middot; From points " + money(m.gift.up) + '</small></div>' +
       '<div><span>&#128181; Cash</span><b>' + money(m.cash.total) + '</b><small>Have ' + money(m.cash.have) + " &middot; Upcoming " + money(m.cash.up) + "</small></div></div>" +
       pointsApps(shown).map(function (a) {
         var p = +a.points || 0, g = Math.max(1, +a.goal || 1), pct = Math.min(100, Math.max(0, Math.round(p / g * 100)));
