@@ -1050,6 +1050,7 @@
 
   // ---------- SETTINGS / BACKUP ----------
   function renderSettingsIfOpen() { if (modalOpen === "Settings & Backup") settingsModal(); }
+  var APP_VERSION = 59; // shown in Settings so you can tell your phone has the newest version
   function settingsModal() {
     openModal("Settings & Backup",
       '<div class="set-lbl">Theme</div>' + themeGridHTML() +
@@ -1059,6 +1060,7 @@
       '<button class="btn" id="sExport" type="button">&#11015;&#65039; Export Backup (JSON)</button>' +
       '<button class="btn" id="sImport" type="button">&#11014;&#65039; Import Backup (JSON)</button>' +
       '<input id="sFile" type="file" accept="application/json,.json" hidden>' +
+      '<p class="modalsub" style="margin-top:10px;text-align:center">App version ' + APP_VERSION + '</p>' +
       "</div>" +
       '<div class="danger-zone"><button class="btn danger wide" id="sReset" type="button">Reset All Data</button>' +
       '<div id="sResetAsk" hidden><p class="modalsub" style="margin-top:10px">This deletes all banks, tasks, goals, and notes on this device. Export a backup first if you want to keep them.</p><div class="m-actions"><button class="btn" id="sResetNo" type="button">Cancel</button><button class="btn danger-solid" id="sResetYes" type="button">Yes, Reset Everything</button></div></div></div>' +
@@ -1450,17 +1452,17 @@
   // Android: an intent link opens the app, and Chrome goes to the website by itself when the app isn't installed.
   // iPhone/iPad: try the app's own link; if the app doesn't open, offer the website and remember that for a week.
   var NATIVE_APPS = [
-    { d: ["discord.com", "discord.gg"], ios: "discord://", pkg: "com.discord" },
-    { d: ["roblox.com"], ios: "roblox://", pkg: "com.roblox.client" },
-    { d: ["ebay.com"], ios: "ebay://", pkg: "com.ebay.mobile" },
-    { d: ["amazon.com"], ios: "com.amazon.mobile.shopping.web://", pkg: "com.amazon.mShop.android.shopping" },
-    { d: ["spotify.com"], ios: "spotify://", pkg: "com.spotify.music" },
-    { d: ["youtube.com", "youtu.be"], ios: "youtube://", pkg: "com.google.android.youtube" },
-    { d: ["netflix.com"], ios: "nflx://", pkg: "com.netflix.mediaclient" },
+    { d: ["discord.com", "discord.gg"], ios: "discord://", pkg: "com.discord", and: "discord" },
+    { d: ["roblox.com"], ios: "roblox://", pkg: "com.roblox.client", and: "robloxmobile" },
+    { d: ["ebay.com"], ios: "ebay://", pkg: "com.ebay.mobile", and: "ebay" },
+    { d: ["amazon.com"], ios: "com.amazon.mobile.shopping.web://", pkg: "com.amazon.mShop.android.shopping", and: "com.amazon.mobile.shopping" },
+    { d: ["spotify.com"], ios: "spotify://", pkg: "com.spotify.music", and: "spotify" },
+    { d: ["youtube.com", "youtu.be"], ios: "youtube://", pkg: "com.google.android.youtube", and: "vnd.youtube" },
+    { d: ["netflix.com"], ios: "nflx://", pkg: "com.netflix.mediaclient", and: "nflx" },
     { d: ["drive.google.com"], ios: "googledrive://", pkg: "com.google.android.apps.docs" },
     { d: ["mail.google.com", "gmail.com"], ios: "googlegmail://", pkg: "com.google.android.gm" },
-    { d: ["paypal.com"], ios: "paypal://", pkg: "com.paypal.android.p2pmobile" },
-    { d: ["cash.app"], ios: "cashme://", pkg: "com.squareup.cash" },
+    { d: ["paypal.com"], ios: "paypal://", pkg: "com.paypal.android.p2pmobile", and: "paypal" },
+    { d: ["cash.app"], ios: "cashme://", pkg: "com.squareup.cash", and: "cashme" },
     { d: ["chime.com"], ios: "", pkg: "com.onedebit.chime" },
     { d: ["capcut.com"], ios: "capcut://", pkg: "com.lemon.lvoverseas" }
   ];
@@ -1469,14 +1471,19 @@
     for (var i = 0; i < NATIVE_APPS.length; i++) for (var j = 0; j < NATIVE_APPS[i].d.length; j++) { var d = NATIVE_APPS[i].d[j]; if (h === d || h.slice(-(d.length + 1)) === "." + d) return NATIVE_APPS[i]; }
     return null;
   }
-  function androidIntent(url, pkg) {
-    var u = new URL(url);
-    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;package=" + pkg + ";S.browser_fallback_url=" + encodeURIComponent(url) + ";end";
+  // Android: open the app through its own link type (like discord:// or vnd.youtube://), which Chrome hands straight to the app.
+  // Apps without one use their web address tied to the app. Either way Chrome opens the website if the app isn't installed.
+  function androidIntent(url, app) {
+    var u = new URL(url), fb = ";S.browser_fallback_url=" + encodeURIComponent(url) + ";end";
+    if (app.and) return "intent://#Intent;scheme=" + app.and + ";package=" + app.pkg + fb;
+    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;package=" + app.pkg + fb;
   }
+  // leave the hub completely (top window, same tab) so Android hands the link to the app instead of an in-app browser
+  function goTop(href) { try { (window.top || window).location.href = href; } catch (e) { location.href = href; } }
   function openNativeApp(url) {
     var app = nativeAppFor(url); if (!app) return false;
     var ua = navigator.userAgent || "";
-    if (/Android/i.test(ua)) { location.href = androidIntent(url, app.pkg); return true; }
+    if (/Android/i.test(ua)) { goTop(androidIntent(url, app)); return true; }
     if (!app.ios) return false;
     var key = "aio-noapp-" + app.pkg, seen = 0;
     try { seen = +localStorage.getItem(key) || 0; } catch (e) {}
@@ -1484,7 +1491,7 @@
     var left = false;
     var onHide = function () { if (document.hidden) { left = true; try { localStorage.removeItem(key); } catch (e) {} } };
     document.addEventListener("visibilitychange", onHide);
-    location.href = app.ios;
+    goTop(app.ios);
     setTimeout(function () {
       document.removeEventListener("visibilitychange", onHide);
       if (left || document.hidden) return;
