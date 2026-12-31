@@ -1197,7 +1197,8 @@ body.sub-open .dj-mini-btn.open{font-size:12px;padding:0 8px}
 .home-sec{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2);margin:14px 2px 8px}
 @media (min-width:600px){ .home-today{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)} }
 @media (min-width:1024px){
-  #view-home{align-items:start}
+  #view-home{align-items:start;grid-template-columns:auto minmax(0,1fr)}
+  #view-home .home-time{white-space:nowrap;font-size:64px}
   #view-home .home-top{padding-top:22px}
   #view-home > div.home-today.home-today{grid-column:2;margin:0}
   #view-home .home-widget{grid-column:1 / -1}
