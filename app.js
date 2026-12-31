@@ -1338,14 +1338,21 @@
     var box = $("ptSheet"); if (!box) return;
     var d = pointsData();
     if (!d || !pointsApps(d).length) { box.innerHTML = '<p class="modalsub">No Points apps yet. Open Points to add one.</p><div class="m-actions"><button class="btn primary" type="button" data-pt="open">Open Points</button></div>'; return; }
-    var m = pointsMoney(d), devs = Array.isArray(d.devices) ? d.devices : [], multi = devs.length > 1;
+    var devs = (Array.isArray(d.devices) ? d.devices : []).filter(function (x) { return x && pointsApps(d).some(function (a) { return a.device === x.id; }); }), multi = devs.length > 1;
     var devName = function (id) { for (var i = 0; i < devs.length; i++) if (devs[i].id === id) return devs[i].name; return ""; };
+    // pick a device first; the last one you picked is remembered on this device
+    var sel = "*"; try { sel = localStorage.getItem("aio-points-dev") || ""; } catch (e) {}
+    if (sel !== "*" && !devs.some(function (x) { return x.id === sel; })) sel = devs.length ? devs[0].id : "*";
+    if (!multi) sel = "*";
+    var shown = sel === "*" ? d : { apps: pointsApps(d).filter(function (a) { return a.device === sel; }), balances: d.balances, devices: d.devices };
+    var m = pointsMoney(shown);
     box.innerHTML =
+      (multi ? '<div class="pt-devs" role="group" aria-label="Device">' + devs.map(function (x) { return '<button type="button" data-ptdev="' + esc(x.id) + '" aria-pressed="' + (sel === x.id) + '">' + esc(x.name) + "</button>"; }).join("") + '<button type="button" data-ptdev="*" aria-pressed="' + (sel === "*") + '">All</button></div>' : "") +
       '<div class="pt-money"><div><span>&#127873; Gift cards</span><b>' + money(m.gift.total) + '</b><small>Have ' + money(m.gift.have) + " &middot; Upcoming " + money(m.gift.up) + '</small></div>' +
       '<div><span>&#128181; Cash</span><b>' + money(m.cash.total) + '</b><small>Have ' + money(m.cash.have) + " &middot; Upcoming " + money(m.cash.up) + "</small></div></div>" +
-      pointsApps(d).map(function (a) {
+      pointsApps(shown).map(function (a) {
         var p = +a.points || 0, g = Math.max(1, +a.goal || 1), pct = Math.min(100, Math.max(0, Math.round(p / g * 100)));
-        return '<div class="pt-app" data-id="' + esc(a.id) + '"><div class="pt-top"><b>' + esc(a.name) + (multi ? ' <small>(' + esc(devName(a.device)) + ")</small>" : "") + '</b><span class="pt-tag' + (a.pay === "cash" ? " cash" : "") + '">' + (a.pay === "cash" ? "Cash" : "Gift card") + "</span></div>" +
+        return '<div class="pt-app" data-id="' + esc(a.id) + '"><div class="pt-top"><b>' + esc(a.name) + (multi && sel === "*" ? ' <small>(' + esc(devName(a.device)) + ")</small>" : "") + '</b><span class="pt-tag' + (a.pay === "cash" ? " cash" : "") + '">' + (a.pay === "cash" ? "Cash" : "Gift card") + "</span></div>" +
           '<div class="pt-bar"><i style="width:' + pct + '%"></i></div>' +
           '<div class="pt-row"><label class="pt-num"><input type="number" inputmode="numeric" value="' + p + '" aria-label="Points for ' + esc(a.name) + '"><span>of ' + g.toLocaleString() + "</span></label>" +
           '<span class="pt-q"><button type="button" class="btn sm" data-pt="-10">&minus;10</button><button type="button" class="btn sm" data-pt="10">+10</button><button type="button" class="btn sm" data-pt="50">+50</button><button type="button" class="btn sm" data-pt="100">+100</button></span></div></div>';
@@ -1357,6 +1364,8 @@
       paintPointsSheet();
       var box = m.querySelector("#ptSheet");
       box.addEventListener("click", function (e) {
+        var dv = e.target.closest("[data-ptdev]");
+        if (dv) { try { localStorage.setItem("aio-points-dev", dv.dataset.ptdev); } catch (er) {} paintPointsSheet(); return; }
         var b = e.target.closest("[data-pt]"); if (!b) return;
         var act = b.dataset.pt;
         if (act === "open") { closeModal(); openSub("points"); return; }
