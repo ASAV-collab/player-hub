@@ -100,7 +100,7 @@
     (st.memos || []).forEach(function (n) { map["memo:" + n.id] = JSON.stringify([n.text, n.color || 0]); });
     (st.playlists || []).forEach(function (p) { map["playlist:" + p.id] = JSON.stringify([p.name, p.songs]); });
     (st.places || []).forEach(function (p, i) { map["place:" + p.id] = JSON.stringify([p.name, p.lat, p.lon, i]); });
-    (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i, l.where === "pc" ? "pc" : ""]); });
+    (st.links || []).forEach(function (l, i) { map["link:" + l.id] = JSON.stringify([l.name, l.url, l.color || 0, l.icon || "", i, l.where || ""]); });
     Object.keys(st.done || {}).forEach(function (k) { (st.done[k] || []).forEach(function (id) { map["done:" + k + ":" + id] = "1"; }); });
     Object.keys(st.days || {}).forEach(function (k) { (st.days[k] || []).forEach(function (n, i) { map["note:" + n.id] = JSON.stringify([k, n.text, n.color || 0, !!n.starred, i]); }); });
     return map;
@@ -1593,8 +1593,13 @@
   function refreshMinis(k) {
     Array.prototype.forEach.call(document.querySelectorAll('.fmini[data-k="' + k + '"]'), function (m) { m.innerHTML = miniIcon(k); });
   }
+  // where an app shows: what you picked in Edit App, or laptop only for links that open a program on the laptop (local.app links)
+  function linkWhere(l) {
+    if (l.where === "pc" || l.where === "all") return l.where;
+    try { return new URL(l.url).hostname === "local.app" ? "pc" : "all"; } catch (e) { return "all"; }
+  }
   // phones and tablets: apps set to "Laptop only" are hidden (they show faded while you edit the home screen, so you can change them back)
-  (function () { var ua = navigator.userAgent || ""; if (/iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) document.documentElement.classList.add("is-phone"); })();
+  (function () { var ua = navigator.userAgent || ""; if (/iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || /[?&]phone=1/.test(location.search)) document.documentElement.classList.add("is-phone"); })();
   function renderCustomApps() {
     if (homeDragging) return;
     var grid = $("homeGrid");
@@ -1604,10 +1609,10 @@
     keys.forEach(function (k) { nodes[k] = BUILTIN[k]; });
     var fresh = [];
     (state.links || []).forEach(function (l) {
-      var sig = JSON.stringify([l.name, l.url, l.color, l.icon, iconStyle(), l.where === "pc"]), cached = linkNodes[l.id];
+      var sig = JSON.stringify([l.name, l.url, l.color, l.icon, iconStyle(), linkWhere(l)]), cached = linkNodes[l.id];
       if (cached && cached.sig === sig) { var cb = cached.node; cb.classList.remove("dragging", "merge-target"); cb.style.transform = ""; nodes[cb.dataset.key] = cb; keys.push(cb.dataset.key); return; }
       var b = document.createElement("button");
-      b.type = "button"; b.className = "app" + (l.where === "pc" ? " pc-only" : ""); b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
+      b.type = "button"; b.className = "app" + (linkWhere(l) === "pc" ? " pc-only" : ""); b.dataset.link = l.id; b.dataset.key = "l:" + l.id; b.title = l.name;
       var longWord = String(l.name || "").split(/\s+/).some(function (w) { return w.length >= 10; });
       b.innerHTML = linkIconHTML(l) + '<span class="app-nm' + (longWord ? " nm-long" : "") + '">' + esc(l.name) + '</span><span class="app-del" role="button" aria-label="Remove ' + esc(l.name) + '">&#8722;</span>';
       nodes[b.dataset.key] = b; keys.push(b.dataset.key); fresh.push([b, l]);
@@ -1797,14 +1802,14 @@
       '<label class="fld"><span>Name</span><input id="lkName" type="text" maxlength="20" autocomplete="off" placeholder="e.g. My Site" value="' + esc(l ? l.name : "") + '"></label>' +
       '<label class="fld"><span>Link</span><input id="lkUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://example.com" value="' + esc(l ? l.url : "") + '"></label>' +
       '<label class="fld"><span>Logo link (optional)</span><input id="lkIcon" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Leave empty to use the site\'s own logo" value="' + esc(l && l.iconManual ? l.icon : "") + '"></label>' +
-      '<div class="fld"><span>Show on</span><div class="seg lk-where"><button type="button" class="seg-btn' + (l && l.where === "pc" ? "" : " on") + '" data-w="all">Phone and laptop</button><button type="button" class="seg-btn' + (l && l.where === "pc" ? " on" : "") + '" data-w="pc">Laptop only</button></div></div>' +
+      '<div class="fld"><span>Show on</span><div class="seg lk-where"><button type="button" class="seg-btn' + (l && linkWhere(l) === "pc" ? "" : " on") + '" data-w="all">Phone and laptop</button><button type="button" class="seg-btn' + (l && linkWhere(l) === "pc" ? " on" : "") + '" data-w="pc">Laptop only</button></div></div>' +
       '<div class="fld"><span>Color (if no logo)</span><div class="lk-colors">' + APP_COLORS.map(function (c, i) { return '<button type="button" class="lk-col' + (i === color ? " on" : "") + '" data-c="' + i + '" style="background:' + c + '" aria-label="Color ' + (i + 1) + '"></button>'; }).join("") + "</div></div>" +
       '<p class="err" id="lkErr" hidden></p>' +
       '<div class="m-actions"><button class="btn" id="lkCancel" type="button">Cancel</button><button class="btn primary" id="lkSave" type="button">Save</button></div>' +
       (l ? '<div class="danger-zone"><button class="btn danger wide" id="lkDel" type="button">Remove App</button><div id="lkAsk" hidden><p class="modalsub" style="margin-top:10px">Remove "' + esc(l.name) + '" from your home screen?</p><div class="m-actions"><button class="btn" id="lkNo" type="button">Keep</button><button class="btn danger-solid" id="lkYes" type="button">Remove</button></div></div></div>' : ""), function (m) {
       Array.prototype.forEach.call(m.querySelectorAll(".lk-col"), function (b) { b.onclick = function () { color = +b.dataset.c; Array.prototype.forEach.call(m.querySelectorAll(".lk-col"), function (x) { x.classList.toggle("on", x === b); }); }; });
-      var where = l && l.where === "pc" ? "pc" : "all";
-      Array.prototype.forEach.call(m.querySelectorAll(".lk-where .seg-btn"), function (b) { b.onclick = function () { where = b.dataset.w; Array.prototype.forEach.call(m.querySelectorAll(".lk-where .seg-btn"), function (x) { x.classList.toggle("on", x === b); }); }; });
+      var where = l ? linkWhere(l) : "all", whereTouched = false;
+      Array.prototype.forEach.call(m.querySelectorAll(".lk-where .seg-btn"), function (b) { b.onclick = function () { where = b.dataset.w; whereTouched = true; Array.prototype.forEach.call(m.querySelectorAll(".lk-where .seg-btn"), function (x) { x.classList.toggle("on", x === b); }); }; });
       var err = function (t) { m.querySelector("#lkErr").textContent = t; m.querySelector("#lkErr").hidden = !t; };
       m.querySelector("#lkCancel").onclick = closeModal;
       m.querySelector("#lkSave").onclick = function () {
@@ -1816,9 +1821,9 @@
         if (l) {
           var urlChanged = l.url !== url;
           l.name = name; l.url = url; l.color = color;
-          if (where === "pc") l.where = "pc"; else delete l.where;
+          if (whereTouched || l.where) l.where = where;
           if (icon) { l.icon = icon; l.iconManual = true; } else if (l.iconManual || urlChanged) { l.icon = ""; l.iconManual = false; l.iconTried = false; }
-        } else { var nl = { id: uid(), name: name, url: url, color: color, icon: icon || "", iconManual: !!icon }; if (where === "pc") nl.where = "pc"; state.links.push(nl); }
+        } else { var nl = { id: uid(), name: name, url: url, color: color, icon: icon || "", iconManual: !!icon }; if (whereTouched) nl.where = where; state.links.push(nl); }
         save(); closeModal(); renderHome(); toast(l ? "App updated" : name + " added to your home screen");
       };
       if (l) {
