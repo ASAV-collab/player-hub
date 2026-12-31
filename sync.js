@@ -406,6 +406,25 @@
   window.PlayerHubSync = {
     start: start,
     points: function () { return user ? cloudPoints : null; },
+    // change one Points app's points from the home widget; saved the same way the Points page saves (newest change wins)
+    setPoints: function (appId, newPoints) {
+      if (!user || !db) return Promise.reject({ code: "signed-out" });
+      var ref = docRef();
+      return db.runTransaction(function (tx) {
+        return tx.get(ref).then(function (snap) {
+          var pd = snap.exists ? snap.data().points : null;
+          if (!pd || !Array.isArray(pd.apps)) throw { code: "no-points" };
+          var a = null;
+          for (var i = 0; i < pd.apps.length; i++) if (pd.apps[i] && String(pd.apps[i].id) === String(appId)) a = pd.apps[i];
+          if (!a) throw { code: "no-app" };
+          a.points = newPoints;
+          a.u = Math.max(Date.now(), (Number(a.u) || 0) + 1);
+          pd.updatedAt = Date.now();
+          tx.update(ref, { points: pd });
+          return JSON.parse(JSON.stringify(pd));
+        });
+      }).then(function (pd) { cloudPoints = pd; return pd; });
+    },
     onLocalChange: function () { if (applying) return; if (user && ready) schedulePush(); },
     _state: function () { return { uid: user && user.uid, ready: ready }; },
     // shared Firebase handles for the Games and Friends sections

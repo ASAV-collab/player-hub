@@ -1231,7 +1231,7 @@
     $("homeWidget").innerHTML =
       '<button type="button" class="hwd hwd-money" data-hw="card"><span class="hwd-lbl">&#128176; Money &middot; ' + state.banks.length + " account" + (state.banks.length === 1 ? "" : "s") + '</span><b class="hwd-big" id="hwMoney">' + money(totalBalance()) + "</b>" +
         (accts ? '<span class="hwd-accts">' + accts + "</span>" : '<span class="hwd-sub">Tap to add an account</span>') + "</button>" +
-      '<button type="button" class="hwd hwd-points" data-hw="points" aria-label="Points, ' + (pt ? fmtPts(pt.total) + " points" : "tap to set up") + '"><span class="hwd-lbl">&#127942; Points</span><b class="hwd-big">' + (pt ? fmtPts(pt.total) : "0") + '</b><span class="hwd-sub">' + (pt ? (pt.apps ? pt.done + "/" + pt.apps + " done today" + (pt.today ? " &middot; +" + fmtPts(pt.today) : "") : "Tap to add an app") : "Tap to set up") + "</span></button>" +
+      '<button type="button" class="hwd hwd-points" data-hw="points" aria-label="Points, ' + (pt ? fmtPts(pt.total) + " points" : "tap to set up") + '"><span class="hwd-lbl">&#127942; Points</span><b class="hwd-big">' + (pt ? fmtPts(pt.total) : "0") + '</b>' + (pt && pt.apps ? '<span class="hwd-sub">&#127873; ' + money(pt.money.gift.total) + " &middot; &#128181; " + money(pt.money.cash.total) + '</span><span class="hwd-sub">' + pt.done + "/" + pt.apps + " done today &middot; tap to edit</span>" : '<span class="hwd-sub">' + (pt ? "Tap to add an app" : "Tap to set up") + "</span>") + "</button>" +
       '<button type="button" class="hwd hwd-wx" data-hw="weather"><span class="hwd-lbl">' + (wx ? esc(wx.name) : "&#9925; Weather") + '</span><b class="hwd-big">' + (wx ? wx.icon + " " + wx.temp : "&#9925;") + '</b><span class="hwd-sub">' + (wx ? esc(wx.text) : "Tap to set up") + "</span></button>" +
       '<button type="button" class="hwd hwd-task" data-hw="tasks" aria-label="Weekly Task, ' + wkDone + ' out of 7 days this week"><span class="hwd-lbl">&#9989; Weekly Task</span><b class="hwd-big">' + wkDone + '/7 days</b><span class="hwd-sub hwd-wk">' + wkDots + " &#128293; " + streak() + "</span></button>";
     if (window.PlayerHubWeather && window.PlayerHubWeather.prefetch) window.PlayerHubWeather.prefetch();
@@ -1286,19 +1286,91 @@
   }
   // ---------- home: Points widget (reads what the Points page saved; changes are made in Points) ----------
   function fmtPts(n) { return Math.round(n).toLocaleString(); }
-  function pointsSummary() {
+  function pointsData() {
     var d = null;
     try { d = window.PlayerHubSync && window.PlayerHubSync.points ? window.PlayerHubSync.points() : null; } catch (e) {}
     if (!d) { try { d = JSON.parse(localStorage.getItem("pointsTracker.v1") || "null"); } catch (e) { d = null; } }
-    if (!d || !Array.isArray(d.apps)) return null;
-    var t = todayKey(), out = { total: 0, apps: 0, done: 0, today: 0 };
-    d.apps.forEach(function (a) {
-      if (!a || typeof a.name !== "string") return;
+    return d && Array.isArray(d.apps) ? d : null;
+  }
+  function pointsApps(d) { return d.apps.filter(function (a) { return a && typeof a.name === "string"; }); }
+  // gift card and cash money, the same way the Points page adds it up: what you have (entries you added) + upcoming (goal worth x progress)
+  function pointsMoney(d) {
+    var apps = pointsApps(d), out = { gift: { have: 0, up: 0 }, cash: { have: 0, up: 0 } };
+    var payOf = function (id) { for (var i = 0; i < apps.length; i++) if (String(apps[i].id) === String(id)) return apps[i].pay === "cash" ? "cash" : "gift"; return null; };
+    (Array.isArray(d.balances) ? d.balances : []).forEach(function (b) { var t = b && payOf(b.app); if (t && isFinite(+b.amt)) out[t].have += +b.amt; });
+    apps.forEach(function (a) {
+      var w = Math.max(0, +a.worth || 0), g = Math.max(1, +a.goal || 1); if (!w) return;
+      out[a.pay === "cash" ? "cash" : "gift"].up += w * Math.min(1, Math.max(0, (+a.points || 0) / g));
+    });
+    out.gift.total = out.gift.have + out.gift.up; out.cash.total = out.cash.have + out.cash.up;
+    return out;
+  }
+  function pointsSummary() {
+    var d = pointsData(); if (!d) return null;
+    var t = todayKey(), out = { total: 0, apps: 0, done: 0, today: 0, money: pointsMoney(d) };
+    pointsApps(d).forEach(function (a) {
       out.apps++; out.total += Number(a.points) || 0;
       var e = a.log && a.log[t];
       if (e && e.done) { out.done++; out.today += Number(e.amt) || 0; }
     });
     return out;
+  }
+  // edit points right from the widget
+  function savePoints(appId, val) {
+    val = Math.round(Number(val)); if (!isFinite(val)) return;
+    var uid = null; try { uid = window.PlayerHubSync && window.PlayerHubSync._state ? window.PlayerHubSync._state().uid : null; } catch (e) {}
+    // this device's saved Points list, when it belongs to the same account (or nobody is signed in)
+    try {
+      var raw = JSON.parse(localStorage.getItem("pointsTracker.v1") || "null");
+      if (raw && Array.isArray(raw.apps) && (uid ? raw.owner === uid : !raw.owner)) {
+        raw.apps.forEach(function (a) { if (a && String(a.id) === String(appId)) { a.points = val; a.u = Math.max(Date.now(), (Number(a.u) || 0) + 1); } });
+        localStorage.setItem("pointsTracker.v1", JSON.stringify(raw));
+      }
+    } catch (e) {}
+    var done = function () { if (--ptPending > 0) return; renderHome(); if ($("ptSheet")) paintPointsSheet(); };
+    ptPending++;
+    // one save at a time, in the order you tapped
+    if (uid && window.PlayerHubSync.setPoints) ptChain = ptChain.then(function () { return window.PlayerHubSync.setPoints(appId, val); }).then(done, function (err) { console.warn("Points save failed:", err && err.code ? err.code : err); toast("Couldn't save to your account just now. Try again or open Points."); done(); });
+    else done();
+  }
+  var ptChain = Promise.resolve(), ptPending = 0;
+  function paintPointsSheet() {
+    var box = $("ptSheet"); if (!box) return;
+    var d = pointsData();
+    if (!d || !pointsApps(d).length) { box.innerHTML = '<p class="modalsub">No Points apps yet. Open Points to add one.</p><div class="m-actions"><button class="btn primary" type="button" data-pt="open">Open Points</button></div>'; return; }
+    var m = pointsMoney(d), devs = Array.isArray(d.devices) ? d.devices : [], multi = devs.length > 1;
+    var devName = function (id) { for (var i = 0; i < devs.length; i++) if (devs[i].id === id) return devs[i].name; return ""; };
+    box.innerHTML =
+      '<div class="pt-money"><div><span>&#127873; Gift cards</span><b>' + money(m.gift.total) + '</b><small>Have ' + money(m.gift.have) + " &middot; Upcoming " + money(m.gift.up) + '</small></div>' +
+      '<div><span>&#128181; Cash</span><b>' + money(m.cash.total) + '</b><small>Have ' + money(m.cash.have) + " &middot; Upcoming " + money(m.cash.up) + "</small></div></div>" +
+      pointsApps(d).map(function (a) {
+        var p = +a.points || 0, g = Math.max(1, +a.goal || 1), pct = Math.min(100, Math.max(0, Math.round(p / g * 100)));
+        return '<div class="pt-app" data-id="' + esc(a.id) + '"><div class="pt-top"><b>' + esc(a.name) + (multi ? ' <small>(' + esc(devName(a.device)) + ")</small>" : "") + '</b><span class="pt-tag' + (a.pay === "cash" ? " cash" : "") + '">' + (a.pay === "cash" ? "Cash" : "Gift card") + "</span></div>" +
+          '<div class="pt-bar"><i style="width:' + pct + '%"></i></div>' +
+          '<div class="pt-row"><label class="pt-num"><input type="number" inputmode="numeric" value="' + p + '" aria-label="Points for ' + esc(a.name) + '"><span>of ' + g.toLocaleString() + "</span></label>" +
+          '<span class="pt-q"><button type="button" class="btn sm" data-pt="-10">&minus;10</button><button type="button" class="btn sm" data-pt="10">+10</button><button type="button" class="btn sm" data-pt="50">+50</button><button type="button" class="btn sm" data-pt="100">+100</button></span></div></div>';
+      }).join("") +
+      '<div class="m-actions"><button class="btn" type="button" data-pt="open">Open Points</button><button class="btn primary" type="button" data-pt="close">Done</button></div>';
+  }
+  function pointsSheet() {
+    openModal("Points", '<div id="ptSheet"></div>', function (m) {
+      paintPointsSheet();
+      var box = m.querySelector("#ptSheet");
+      box.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-pt]"); if (!b) return;
+        var act = b.dataset.pt;
+        if (act === "open") { closeModal(); openSub("points"); return; }
+        if (act === "close") { closeModal(); return; }
+        var row = b.closest(".pt-app"); if (!row) return;
+        var inp = row.querySelector("input"), v = (Number(inp.value) || 0) + Number(act);
+        inp.value = v; savePoints(row.dataset.id, v);
+      });
+      box.addEventListener("change", function (e) {
+        var inp = e.target.closest(".pt-num input"); if (!inp || inp.value === "") return;
+        savePoints(inp.closest(".pt-app").dataset.id, inp.value);
+      });
+      box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.closest(".pt-num input")) e.target.blur(); });
+    });
   }
   // ---------- home: small calendar + today's tasks, right under the clock ----------
   var htOff = 0; // months away from this month in the small calendar
@@ -1928,7 +2000,7 @@
       if (go === "settings") settingsModal(); else showTab(go);
     });
   })();
-  $("homeWidget").addEventListener("click", function (e) { var b = e.target.closest("[data-hw]"); if (!b) return; if (b.dataset.hw === "points") openSub("points"); else showTab(b.dataset.hw); });
+  $("homeWidget").addEventListener("click", function (e) { var b = e.target.closest("[data-hw]"); if (!b) return; if (b.dataset.hw === "points") { if (pointsData()) pointsSheet(); else openSub("points"); } else showTab(b.dataset.hw); });
   $("brandHome").addEventListener("click", function () { showTab("home"); });
   $("backHome").addEventListener("click", function () { showTab("home"); });
   setInterval(function () { if (currentTab === "home" && !document.hidden) renderHome(); }, 20000);
